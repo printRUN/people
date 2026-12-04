@@ -1,0 +1,540 @@
+'use strict';
+
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Tray,
+  nativeImage,
+  ipcMain,
+  screen,
+  powerMonitor,
+  globalShortcut,
+  shell,
+} = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const aiService = require('./ai-service');
+
+const WINDOW_WIDTH = 380;
+const WINDOW_HEIGHT = 560;
+
+const argv = process.argv.slice(1);
+const shotIndex = argv.findIndex((value) => value.startsWith('--screenshot='));
+const screenshotPath = shotIndex >= 0 ? argv[shotIndex].slice('--screenshot='.length) : null;
+const shotArg = argv.find((value) => value.startsWith('--shot='));
+const shotMode = shotArg ? shotArg.slice('--shot='.length) : 'scene';
+const isDemo = Boolean(screenshotPath) || argv.includes('--demo');
+const isDev = !app.isPackaged;
+
+if (screenshotPath) {
+  // Capture at 2x so the exported stills look crisp on every display.
+  app.commandLine.appendSwitch('force-device-scale-factor', '2');
+}
+
+app.setName('阿念');
+app.setAppUserModelId('com.anian.desktoppet');
+
+let mainWindow = null;
+let tray = null;
+let isQuitting = false;
+let dragSession = null;
+let alwaysOnTop = true;
+let petName = '阿念';
+
+function getBoundsFile() {
+  return path.join(app.getPath('userData'), 'window-bounds-v1.json');
+}
+
+function getStateFile() {
+  return path.join(app.getPath('userData'), 'anian-state-v1.json');
+}
+
+function readSavedBounds() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(getBoundsFile(), 'utf8'));
+    if (Number.isFinite(raw.x) && Number.isFinite(raw.y) && raw.width && raw.height) {
+      return raw;
+    }
+  } catch {
+    // First run (or a stale/corrupt file) — fall through to the default spot.
+  }
+  return null;
+}
+
+function defaultBounds() {
+  const area = screen.getPrimaryDisplay().workArea;
+  return {
+    x: Math.round(area.x + area.width - WINDOW_WIDTH - 24),
+    y: Math.round(area.y + area.height - WINDOW_HEIGHT - 10),
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
+  };
+}
+
+function isBoundsOnScreen(bounds) {
+  return screen.getAllDisplays().some((display) => {
+    const area = display.workArea;
+    const overlapX = Math.min(bounds.x + bounds.width, area.x + area.width) - Math.max(bounds.x, area.x);
+    const overlapY = Math.min(bounds.y + bounds.height, area.y + area.height) - Math.max(bounds.y, area.y);
+    return overlapX > 160 && overlapY > 160;
+  });
+}
+
+function getInitialBounds() {
+  const saved = readSavedBounds();
+  if (saved && isBoundsOnScreen(saved)) {
+    return {
+      x: Math.round(saved.x),
+      y: Math.round(saved.y),
+      width: WINDOW_WIDTH,
+      height: WINDOW_HEIGHT,
+    };
+  }
+  return defaultBounds();
+}
+
+function saveBounds() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    const bounds = mainWindow.getBounds();
+    fs.mkdirSync(path.dirname(getBoundsFile()), { recursive: true });
+    fs.writeFileSync(getBoundsFile(), JSON.stringify(bounds), 'utf8');
+  } catch {
+    // Losing the window position is harmless.
+  }
+}
+
+function clampWindowPosition(x, y) {
+  if (!mainWindow || mainWindow.isDestroyed()) return { x, y };
+  const bounds = mainWindow.getBounds();
+  const display = screen.getDisplayNearestPoint({ x, y });
+  const area = display.workArea;
+  const minVisible = 120;
+  return {
+    x: Math.round(Math.min(Math.max(x, area.x - bounds.width + minVisible), area.x + area.width - minVisible)),
+    y: Math.round(Math.min(Math.max(y, area.y - 30), area.y + area.height - 80)),
+  };
+}
+
+function createWindow() {
+  const bounds = isDemo ? defaultBounds() : getInitialBounds();
+  mainWindow = new BrowserWindow({
+    ...bounds,
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
+    transparent: true,
+    backgroundColor: '#00000000',
+    frame: false,
+    resizable: false,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop,
+    hasShadow: false,
+    thickFrame: false,
+    roundedCorners: false,
+    show: false,
+    title: '阿念',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      spellcheck: false,
+    },
+  });
+
+  mainWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
+  mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  const query = new URLSearchParams();
+  if (isDemo) query.set('demo', '1');
+  if (screenshotPath) {
+    query.set('shot', shotMode);
+    query.set('static', '1');
+  }
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'), { search: query.toString() });
+
+  mainWindow.once('ready-to-show', () => {
+    if (screenshotPath) {
+      mainWindow.showInactive();
+      return;
+    }
+    makeWindowClickThrough(true);
+    mainWindow.showInactive();
+  });
+
+  mainWindow.on('moved', () => {
+    // Keep the last position across launches without writing on every frame.
+    clearTimeout(saveBounds._timer);
+    saveBounds._timer = setTimeout(saveBounds, 500);
+  });
+
+  mainWindow.on('hide', () => {
+    makeWindowClickThrough(true);
+    mainWindow?.webContents.send('ui:command', { type: 'hidden' });
+  });
+
+  mainWindow.on('close', (event) => {
+    if (isQuitting || screenshotPath) return;
+    event.preventDefault();
+    mainWindow.hide();
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (!screenshotPath) return;
+    setTimeout(async () => {
+      try {
+        const image = await mainWindow.webContents.capturePage();
+        fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
+        fs.writeFileSync(screenshotPath, image.toPNG());
+      } catch (error) {
+        console.error('[screenshot] failed:', error);
+      } finally {
+        isQuitting = true;
+        app.quit();
+      }
+    }, 2400);
+  });
+
+  // Window is deliberately not focusable by default on click-through areas.
+  mainWindow.webContents.on('context-menu', () => {
+    showPetMenu();
+  });
+}
+
+function makeWindowClickThrough(ignore) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (ignore) {
+    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  } else {
+    mainWindow.setIgnoreMouseEvents(false);
+  }
+}
+
+function showMainWindow() {
+  if (!mainWindow) createWindow();
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.webContents.send('ui:command', { type: 'shown' });
+}
+
+function hideMainWindow() {
+  if (!mainWindow) return;
+  mainWindow.hide();
+}
+
+function requestQuit() {
+  if (isQuitting) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    isQuitting = true;
+    app.quit();
+    return;
+  }
+  // Give the renderer a beat to flush the save before the process goes away.
+  mainWindow.webContents.send('ui:command', { type: 'prepare-quit' });
+  setTimeout(() => {
+    isQuitting = true;
+    app.quit();
+  }, 320);
+}
+
+function petCommand(type) {
+  showMainWindow();
+  if (!mainWindow) return;
+  setTimeout(() => {
+    mainWindow?.webContents.send('ui:command', { type });
+  }, 80);
+}
+
+function buildTrayMenu() {
+  return Menu.buildFromTemplate([
+    {
+      label: '和它说说话',
+      click: () => petCommand('chat'),
+    },
+    {
+      label: '看看它的心事',
+      click: () => petCommand('mind'),
+    },
+    { type: 'separator' },
+    {
+      label: mainWindow?.isVisible() ? '让它先躲一下' : `叫${petName}出来`,
+      click: () => {
+        if (mainWindow?.isVisible()) hideMainWindow();
+        else showMainWindow();
+      },
+    },
+    {
+      label: '始终置顶',
+      type: 'checkbox',
+      checked: alwaysOnTop,
+      click: (item) => {
+        alwaysOnTop = item.checked;
+        mainWindow?.setAlwaysOnTop(alwaysOnTop, 'floating');
+        mainWindow?.webContents.send('ui:command', { type: 'always-on-top', value: alwaysOnTop });
+      },
+    },
+    { type: 'separator' },
+    {
+      label: `退出${petName}`,
+      click: () => {
+        requestQuit();
+      },
+    },
+  ]);
+}
+
+function updateTray() {
+  if (!tray) return;
+  tray.setToolTip(`${petName} · 住在桌面上的小人`);
+}
+
+function createTray() {
+  const iconPath = path.join(__dirname, 'assets', 'tray.png');
+  let image = nativeImage.createFromPath(iconPath);
+  if (image.isEmpty()) {
+    image = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
+  }
+  if (image.isEmpty()) {
+    image = nativeImage.createEmpty();
+  }
+  tray = new Tray(image.resize({ width: 20, height: 20 }));
+  tray.setToolTip(`${petName} · 住在桌面上的小人`);
+  tray.on('click', () => {
+    if (mainWindow?.isVisible()) hideMainWindow();
+    else showMainWindow();
+  });
+  tray.on('right-click', () => {
+    updateTray();
+    tray.popUpContextMenu(buildTrayMenu());
+  });
+}
+
+function showPetMenu() {
+  if (!mainWindow) return;
+  const menu = Menu.buildFromTemplate([
+    { label: '和它说说话', click: () => petCommand('chat') },
+    { label: '看看它的心事', click: () => petCommand('mind') },
+    { label: '陪它安静一会儿', click: () => petCommand('quiet') },
+    { type: 'separator' },
+    {
+      label: '让它先躲一下',
+      click: () => hideMainWindow(),
+    },
+    {
+      label: '重新回到桌角',
+      click: () => {
+        mainWindow.setBounds(defaultBounds());
+        saveBounds();
+        showMainWindow();
+      },
+    },
+    { type: 'separator' },
+    {
+      label: `退出${petName}`,
+      click: () => {
+        requestQuit();
+      },
+    },
+  ]);
+  menu.popup({ window: mainWindow });
+}
+
+function registerIpc() {
+  ipcMain.handle('state:load', async () => {
+    const stateFile = getStateFile();
+    try {
+      const raw = await fs.promises.readFile(stateFile, 'utf8');
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('state:save', async (_event, state) => {
+    if (!state || typeof state !== 'object') return false;
+    const stateFile = getStateFile();
+    const tempFile = `${stateFile}.tmp`;
+    try {
+      await fs.promises.mkdir(path.dirname(stateFile), { recursive: true });
+      // Keep one backup of the previous save, in case the renderer writes a bad shape.
+      try {
+        await fs.promises.copyFile(stateFile, `${stateFile}.bak`);
+      } catch {
+        // no existing save yet
+      }
+      await fs.promises.writeFile(tempFile, JSON.stringify(state), 'utf8');
+      await fs.promises.rename(tempFile, stateFile);
+      return true;
+    } catch (error) {
+      console.error('[state] save failed', error);
+      return false;
+    }
+  });
+
+  ipcMain.handle('state:clear', async () => {
+    const stateFile = getStateFile();
+    try {
+      await fs.promises.rm(stateFile, { force: true });
+      await fs.promises.rm(`${stateFile}.bak`, { force: true });
+      await fs.promises.rm(`${stateFile}.tmp`, { force: true });
+      // Some Windows setups keep a deleted AppData file locked for a moment (or
+      // refuse the unlink entirely). An empty file is parsed as "no state" by
+      // the renderer, so the reset still takes effect on the next launch.
+      await fs.promises.writeFile(stateFile, '', 'utf8');
+      return true;
+    } catch (error) {
+      console.error('[state] clear failed', error);
+      return false;
+    }
+  });
+
+  ipcMain.on('window:ignore-mouse', (_event, ignore) => {
+    makeWindowClickThrough(Boolean(ignore));
+  });
+
+  ipcMain.on('drag:start', () => {
+    if (!mainWindow) return;
+    dragSession = {
+      startCursor: screen.getCursorScreenPoint(),
+      startBounds: mainWindow.getBounds(),
+    };
+    mainWindow.setIgnoreMouseEvents(false);
+  });
+
+  ipcMain.on('drag:move', (_event, point) => {
+    if (!mainWindow || !dragSession) return;
+    const dx = point.x - dragSession.startCursor.x;
+    const dy = point.y - dragSession.startCursor.y;
+    const next = clampWindowPosition(dragSession.startBounds.x + dx, dragSession.startBounds.y + dy);
+    mainWindow.setPosition(next.x, next.y, false);
+  });
+
+  ipcMain.on('drag:end', () => {
+    dragSession = null;
+    saveBounds();
+  });
+
+  ipcMain.on('context-menu:show', () => showPetMenu());
+
+  ipcMain.handle('window:always-on-top', (_event, value) => {
+    alwaysOnTop = Boolean(value);
+    mainWindow?.setAlwaysOnTop(alwaysOnTop, 'floating');
+    return alwaysOnTop;
+  });
+
+  ipcMain.handle('system:idle', () => {
+    try {
+      return powerMonitor.getSystemIdleTime();
+    } catch {
+      return 0;
+    }
+  });
+
+  ipcMain.handle('ai:get-config', () => aiService.getPublicConfig());
+  ipcMain.handle('ai:configure', (_event, payload) => aiService.configure(payload));
+  ipcMain.handle('ai:test', () => aiService.testSaved());
+  ipcMain.handle('ai:complete', (_event, payload) => aiService.complete(payload));
+  ipcMain.handle('ai:clear', () => aiService.clear());
+
+  ipcMain.on('pet:name', (_event, name) => {
+    const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+    if (!clean) return;
+    petName = clean;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setTitle(clean);
+    }
+    updateTray();
+  });
+
+  ipcMain.on('window:focus', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  });
+
+  ipcMain.handle('app:login', (_event, value) => {
+    if (!app.isPackaged) {
+      return { ok: false, reason: 'dev' };
+    }
+    app.setLoginItemSettings({
+      openAtLogin: Boolean(value),
+      openAsHidden: false,
+      args: [],
+    });
+    return { ok: true, value: app.getLoginItemSettings().openAtLogin };
+  });
+
+  ipcMain.handle('app:login-status', () => {
+    if (!app.isPackaged) return { available: false, value: false };
+    return { available: true, value: app.getLoginItemSettings().openAtLogin };
+  });
+
+  ipcMain.on('app:hide', () => hideMainWindow());
+  ipcMain.on('app:quit', () => requestQuit());
+  ipcMain.on('shell:open', (_event, url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+  });
+  ipcMain.on('ui:notify-command', (_event, type) => {
+    mainWindow?.webContents.send('ui:command', { type });
+  });
+}
+
+if (!isDemo && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    showMainWindow();
+  });
+
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    registerIpc();
+    createWindow();
+    createTray();
+
+    if (!screenshotPath) {
+      globalShortcut.register('CommandOrControl+Alt+A', () => {
+        if (mainWindow?.isVisible()) hideMainWindow();
+        else showMainWindow();
+      });
+    }
+
+    powerMonitor.on('resume', () => {
+      mainWindow?.webContents.send('ui:command', { type: 'system-resume' });
+    });
+    powerMonitor.on('unlock-screen', () => {
+      mainWindow?.webContents.send('ui:command', { type: 'system-resume' });
+    });
+
+    app.on('activate', () => {
+      showMainWindow();
+    });
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    saveBounds();
+  });
+
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+  });
+
+  app.on('window-all-closed', () => {
+    if (screenshotPath) app.quit();
+    // Otherwise keep living in the tray.
+  });
+}

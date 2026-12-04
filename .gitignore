@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+shots/test-profile/
+*.log
+.DS_Store
+Thumbs.db

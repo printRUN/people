@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { Mind, createInitialState, dateKey } from '../renderer/js/mind.js';
+import {
+  buildStylePrompt,
+  generateStyle,
+  inferStyleLocally,
+  normalizeStyle,
+} from '../renderer/js/style-lab.js';
+
+const t0 = new Date('2026-12-04T10:00:00+08:00');
+const state = createInitialState(t0);
+state.flags.onboarded = true;
+state.lastSeenAt = t0.toISOString();
+state.userName = '小林';
+
+const mind = new Mind(state, t0);
+assert.equal(mind.getStateForTest().flags.onboarded, true);
+assert.equal(mind.getStateForTest().habits.length, 8);
+assert.equal(mind.getStateForTest().intentions.filter((item) => item.status === 'active').length, 2);
+assert.ok(mind.getSnapshot(t0).pendingQuestions.length >= 1);
+
+// Name and memory
+const named = mind.handleUserInput('我叫阿林', t0);
+assert.match(named.speak, /阿林/);
+assert.equal(mind.getStateForTest().userName, '阿林');
+
+// Preference is remembered without treating it as a pet command.
+mind.handleUserInput('我喜欢下雨天，但不喜欢淋湿鞋。', t0);
+assert.ok(mind.getStateForTest().memories.some((memory) => memory.text.includes('下雨天')));
+
+// Questions: ask, answer, and keep the answer.
+const question = mind.askQuestionById('company', t0);
+assert.ok(question, 'a queued question can be asked');
+const answer = mind.answerActiveQuestion('不一定，有时候各做各的也算陪着。', t0);
+assert.match(answer.text, /少说|多坐|听见|记下/);
+assert.equal(mind.getActiveQuestion(), null);
+assert.ok(
+  mind.getStateForTest().questionHistory.some(
+    (item) => item.id === 'company' && item.answer && item.answeredAt,
+  ),
+);
+
+// Intentions can be helped, and progress moves forward.
+const bean = mind.getStateForTest().intentions.find((item) => item.key === 'bean');
+const before = mind.getProgress(bean);
+const help = mind.helpIntention(bean.id, new Date(t0.getTime() + 30000));
+assert.equal(help.ok, true);
+assert.ok(mind.getProgress(bean) >= before);
+
+// Habits can be taught to it, and only user habits can be removed.
+const added = mind.addHabit({ title: '每晚抹一点手霜', time: '22:10' }, t0);
+assert.equal(added.ok, true);
+assert.equal(mind.getStateForTest().habits.filter((habit) => habit.source === 'user').length, 1);
+const userHabit = mind.getStateForTest().habits.find((habit) => habit.source === 'user');
+assert.equal(mind.removeHabit(userHabit.id), true);
+assert.equal(mind.removeHabit('tea'), false);
+
+// A five-hour absence produces a catch-up note and offline progress.
+const clone = JSON.parse(JSON.stringify(mind.serialize(t0)));
+clone.lastSeenAt = t0.toISOString();
+const later = new Date(t0.getTime() + 5 * 60 * 60 * 1000);
+const afterAbsence = new Mind(clone, later);
+const catchup = afterAbsence.consumeCatchup();
+assert.ok(catchup?.text.includes('你回来啦'), 'catch-up line exists');
+assert.ok(
+  afterAbsence.getStateForTest().needs.social < 100,
+  'needs advanced while away',
+);
+
+// Diary and habit log use local date keys.
+assert.equal(dateKey(t0), '2026-12-04');
+assert.ok(mind.getStateForTest().dayStats.date);
+
+// Style lab: one sentence + choices becomes a complete visual/persona spec,
+// and a model response cannot override the user's chosen species or voice.
+const answers = {
+  sentence: '像雨后窗台上的一只小猫，安静地陪我把今天过完。',
+  mood: 'forest',
+  form: 'cat',
+  voice: 'gentle',
+  company: 'rain',
+  flaw: 'daze',
+};
+const prompt = buildStylePrompt(answers);
+assert.ok(prompt.includes(answers.sentence));
+assert.ok(prompt.includes('species 必须输出 "cat"'));
+assert.ok(prompt.includes('voice 必须输出 "gentle"'));
+const localStyle = inferStyleLocally(answers, 0);
+assert.equal(localStyle.species, 'cat');
+assert.equal(localStyle.voice, 'gentle');
+assert.match(localStyle.name, /[\u4e00-\u9fa5A-Za-z]/);
+assert.ok(localStyle.palette.accent.startsWith('#'));
+assert.ok(localStyle.habit.title.length > 2);
+assert.ok(localStyle.intention.steps.length >= 2);
+const corrected = normalizeStyle({ ...localStyle, species: 'deer', voice: 'playful' }, answers);
+assert.equal(corrected.species, 'cat');
+assert.equal(corrected.voice, 'gentle');
+const fallback = await generateStyle({
+  answers,
+  variant: 1,
+  callAI: async () => ({ ok: false, error: 'mock unavailable' }),
+});
+assert.equal(fallback.source, 'local');
+assert.equal(fallback.style.species, 'cat');
+
+// Applying a style seeds its little habit and its own small intention.
+const styleState = createInitialState(t0);
+styleState.flags.onboarded = true;
+styleState.lastSeenAt = t0.toISOString();
+const styledMind = new Mind(styleState, t0);
+styledMind.applyStyle(fallback.style, { fresh: true, now: t0 });
+const styled = styledMind.getStateForTest();
+assert.equal(styled.petName, fallback.style.name);
+assert.ok(styled.habits.some((habit) => habit.source === 'style'));
+assert.ok(styled.intentions.some((intention) => intention.key === 'style-intent'));
+assert.ok(styled.style.catchphrases.length > 0);
+const identity = styledMind.handleUserInput('你是谁？', t0);
+assert.ok(identity.speak.includes(fallback.style.name));
+
+console.log('mind tests passed');

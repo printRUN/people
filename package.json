@@ -1,0 +1,24 @@
+{
+  "name": "anian-desktop-pet",
+  "version": "1.2.0",
+  "description": "阿念 —— 用你自己的 AI 捏出风格、有习惯、问题和小心思的桌面小人",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/start.js",
+    "test": "node scripts/test-mind.mjs",
+    "check": "node scripts/check-encoding.cjs"
+  },
+  "keywords": [
+    "desktop-pet",
+    "electron",
+    "ai",
+    "character-style",
+    "companion"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}

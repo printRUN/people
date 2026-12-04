@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>阿念 · 桌上小人</title>
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/scene.css" />
+    <link rel="stylesheet" href="./styles/panels.css" />
+    <link rel="stylesheet" href="./styles/setup.css" />
+  </head>
+  <body>
+    <div id="app" class="app" data-expression="soft">
+      <div class="ambient-glow" aria-hidden="true"></div>
+
+      <section id="speech-layer" class="speech-layer" aria-label="阿念在说话">
+        <div id="bubble" class="bubble" data-hit role="status">
+          <button id="bubble-close" class="bubble-close" type="button" aria-label="收起这句话" tabindex="-1">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7l-7 7" /></svg>
+          </button>
+          <div id="bubble-text" class="bubble-text"></div>
+          <div id="bubble-aside" class="bubble-aside" hidden></div>
+          <div id="bubble-actions" class="bubble-actions"></div>
+          <form id="bubble-form" class="bubble-form" hidden>
+            <label id="bubble-form-label" class="sr-only" for="bubble-input">说点什么</label>
+            <input
+              id="bubble-input"
+              class="bubble-input"
+              type="text"
+              maxlength="120"
+              autocomplete="off"
+              placeholder="写在这里…"
+            />
+            <button class="bubble-send" type="submit" aria-label="发送">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.6 10h11.8M11 5.6l4.4 4.4-4.4 4.4" /></svg>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section id="scene" class="scene" aria-label="桌面小人阿念">
+        <div id="character-host" class="character-host"></div>
+        <div id="scene-props" class="scene-props" aria-hidden="true"></div>
+
+        <button id="mind-petal" class="mind-petal" type="button" data-hit aria-label="看看阿念的心事">
+          <span class="mind-petal-dot" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8.2 16.3c-2.4-.8-4-2.8-4-5.2 0-3.2 2.9-5.8 6.5-5.8 3.4 0 6.1 2.3 6.1 5.2 0 2.2-1.6 4.1-3.9 4.9" />
+            <path d="M9.7 18.9c.7 1.2 2.1 1.7 3.4 1.1" />
+            <path d="M13.4 10.2c0 .9-.7 1.6-1.6 1.6s-1.6-.7-1.6-1.6.7-1.6 1.6-1.6" />
+          </svg>
+          <span class="mind-petal-label">心事</span>
+          <span class="mind-petal-pulse" aria-hidden="true"></span>
+        </button>
+
+        <div id="quiet-halo" class="quiet-halo" aria-hidden="true"></div>
+        <div id="quiet-pill" class="quiet-pill" hidden>
+          <span class="quiet-orb" aria-hidden="true"></span>
+          <span id="quiet-label">一起安静一会儿</span>
+          <button id="quiet-stop" type="button">结束</button>
+        </div>
+
+        <nav id="dock" class="dock" aria-label="和阿念互动">
+          <button class="dock-button" type="button" data-action="chat" data-hit>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 6.5h14v9.2H9.4L5 19V6.5Z" />
+              <path d="M9 11.2h.1M12.3 11.2h.1M15.6 11.2h.1" />
+            </svg>
+            <span>说话</span>
+          </button>
+          <button class="dock-button" type="button" data-action="pet" data-hit>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 19.2s-6.5-3.7-6.5-8.3c0-2.1 1.5-3.7 3.5-3.7 1.3 0 2.4.7 3 1.7.6-1 1.7-1.7 3-1.7 2 0 3.5 1.6 3.5 3.7 0 4.6-6.5 8.3-6.5 8.3Z" />
+            </svg>
+            <span>摸摸</span>
+          </button>
+          <button class="dock-button" type="button" data-action="mind" data-hit>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9.2 17.4c-2.3-.6-4-2.6-4-5 0-3 2.6-5.4 5.9-5.4 3.1 0 5.6 2.1 5.6 4.8 0 2.5-2 4.5-4.7 4.5-.5 0-1-.1-1.5-.2l-2.2 1.8.9-2.5Z" />
+              <path d="M10.1 11.9h.1M12.6 11.9h.1" />
+            </svg>
+            <span>心事</span>
+          </button>
+          <button class="dock-button" type="button" data-action="quiet" data-hit>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7.2 16.6a6.6 6.6 0 1 1 9.6 0" />
+              <path d="M12 8.2v4.4l2.6 1.7" />
+              <circle cx="12" cy="12" r="8.4" />
+            </svg>
+            <span>陪坐</span>
+          </button>
+        </nav>
+
+        <div id="desktop-hint" class="desktop-hint" hidden>
+          <span class="hint-hand" aria-hidden="true">☞</span>
+          摸摸头 · 拖一拖 · 跟它说说话
+        </div>
+      </section>
+
+      <div id="overlay-root" class="overlay-root"></div>
+      <div id="setup-root" class="setup-root" hidden></div>
+      <div id="toast-root" class="toast-root" aria-live="polite"></div>
+      <div id="sr-live" class="sr-only" aria-live="polite"></div>
+    </div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,684 @@
+/* ── the little person ─────────────────────────────────────── */
+
+.app {
+  --char-hair: #45332c;
+  --char-outfit: #7c8967;
+  --char-outfit-dark: #5d6a4e;
+  --char-accent: #bf674b;
+  --char-accent-soft: #e7a38a;
+  --char-accent-dark: #8f4938;
+  --char-glow: #d3a455;
+  --char-paper: #efe0c7;
+  --char-book1: #a45f45;
+  --char-book2: #587064;
+  --char-book3: #d2a85c;
+  --char-leaf: #89986d;
+}
+
+.character-svg {
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 18px 24px rgba(57, 39, 26, 0.07));
+  transition: filter 1s ease;
+}
+
+[data-part="hair"] {
+  fill: var(--char-hair);
+}
+
+[data-part="hair-line"] {
+  stroke: var(--char-hair);
+}
+
+[data-part="outfit"] {
+  fill: var(--char-outfit);
+}
+
+[data-part="accent"] {
+  fill: var(--char-accent);
+}
+
+[data-part="accent-soft"] {
+  fill: var(--char-accent-soft);
+}
+
+[data-part="book1"] {
+  fill: var(--char-book1);
+}
+
+[data-part="book2"] {
+  fill: var(--char-book2);
+}
+
+[data-part="book3"] {
+  fill: var(--char-book3);
+}
+
+[data-part="paper"] {
+  fill: var(--char-paper);
+}
+
+[data-part="leaf"] {
+  fill: var(--char-leaf);
+}
+
+[data-part="halo"] {
+  stroke: var(--char-glow);
+}
+
+[data-part="spark"],
+[data-part="star"] {
+  fill: var(--char-glow);
+}
+
+#hair-clip {
+  display: none;
+}
+
+#hair-clip path:first-child {
+  fill: var(--char-glow);
+}
+
+.form-mark,
+.accessory-mark,
+#habitat-decor > g {
+  display: none;
+}
+
+.app[data-form="cat"] #form-cat,
+.app[data-form="deer"] #form-deer,
+.app[data-form="spirit"] #form-spirit,
+.app[data-accessory="leaf"] #hair-clip,
+.app[data-accessory="star"] #acc-star,
+.app[data-accessory="flower"] #acc-flower,
+.app[data-accessory="glasses"] #acc-glasses,
+.app[data-accessory="bell"] #acc-bell,
+.app[data-habitat="cloud"] .habitat-cloud,
+.app[data-habitat="moss"] .habitat-moss,
+.app[data-habitat="desk"] .habitat-desk {
+  display: inline;
+}
+
+.character-svg [data-hit] {
+  pointer-events: all;
+  cursor: grab;
+  -webkit-app-region: no-drag;
+}
+
+.app.is-dragging .character-svg [data-hit] {
+  cursor: grabbing;
+}
+
+.character-svg [data-hit="tea"],
+.character-svg [data-hit="sprout"] {
+  cursor: pointer;
+}
+
+.app[data-time="night"] .character-svg {
+  filter: drop-shadow(0 18px 24px rgba(35, 32, 46, 0.12)) saturate(0.92) brightness(0.94);
+}
+
+.app[data-time="dusk"] .character-svg {
+  filter: drop-shadow(0 18px 24px rgba(75, 44, 26, 0.1)) saturate(1.03);
+}
+
+#body-group {
+  transform-box: view-box;
+  transform-origin: 190px 258px;
+  animation: breathe 5.1s ease-in-out infinite;
+}
+
+#head-group {
+  transform-box: view-box;
+  transform-origin: 190px 186px;
+}
+
+#head-inner {
+  transform-box: view-box;
+  transform-origin: 190px 184px;
+  transition: transform 0.5s var(--ease-out);
+}
+
+#leg-left {
+  transform-box: view-box;
+  transform-origin: 166px 252px;
+  animation: legSwingLeft 6.4s ease-in-out infinite;
+}
+
+#leg-right {
+  transform-box: view-box;
+  transform-origin: 214px 252px;
+  animation: legSwingRight 6.4s ease-in-out infinite;
+}
+
+#ahoge {
+  transform-box: view-box;
+  transform-origin: 198px 46px;
+  animation: ahogeSway 4.6s ease-in-out infinite;
+}
+
+#scarf-tail {
+  transform-box: view-box;
+  transform-origin: 164px 184px;
+  animation: scarfSway 5.4s ease-in-out infinite;
+}
+
+#arm-right,
+#arm-left {
+  transform-box: view-box;
+  transform-origin: 232px 188px;
+}
+
+#arm-left {
+  transform-origin: 148px 188px;
+}
+
+.bean-leaf {
+  transition: opacity 0.7s ease;
+}
+
+.bean-leaf.leaf-2,
+.bean-leaf.leaf-3 {
+  opacity: 0;
+}
+
+#character-svg[data-sprout="0"] .bean-leaf {
+  opacity: 0;
+}
+
+#character-svg[data-sprout="1"] .leaf-1 {
+  opacity: 1;
+}
+
+#character-svg[data-sprout="2"] .leaf-1,
+#character-svg[data-sprout="2"] .leaf-2 {
+  opacity: 1;
+}
+
+#character-svg[data-sprout="3"] .bean-leaf,
+#character-svg[data-sprout="4"] .bean-leaf {
+  opacity: 1;
+}
+
+#character-svg[data-sprout="4"] .bean-jar {
+  filter: drop-shadow(0 0 6px rgba(211, 164, 85, 0.35));
+}
+
+.steam {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.character-svg.steam-on .steam {
+  opacity: 1;
+  animation: steamRise 3.4s ease-in-out infinite;
+}
+
+.character-svg.steam-on .steam path {
+  animation: steamDrift 3.4s ease-in-out infinite;
+}
+
+.paper-crane {
+  opacity: 0;
+  transform: translateY(5px);
+  transform-box: view-box;
+  transform-origin: 310px 250px;
+  transition: opacity 0.8s ease, transform 0.8s var(--ease-out);
+}
+
+.character-svg.has-crane .paper-crane {
+  opacity: 1;
+  transform: translateY(0) rotate(-2deg);
+}
+
+.sparkles {
+  opacity: 0.55;
+}
+
+.sparkles path {
+  animation: sparkleTwinkle 4.8s ease-in-out infinite;
+}
+
+.sparkles path:nth-child(2) {
+  animation-delay: 1.4s;
+}
+
+.sparkles path:nth-child(3) {
+  animation-delay: 2.6s;
+}
+
+.zzz {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.zzz path {
+  animation: zzzFloat 3.8s ease-in-out infinite;
+}
+
+.zzz path:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.zzz path:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+/* eyes, brows, mouths */
+
+.eye-open {
+  opacity: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 6.8s infinite;
+}
+
+.eye-happy,
+.eye-sleep,
+.brow-sad,
+.brow-raised,
+.mouth-happy,
+.mouth-open,
+.mouth-flat,
+.mouth-sad {
+  opacity: 0;
+}
+
+.blush {
+  opacity: 0.28;
+  transition: opacity 0.35s ease;
+}
+
+.app[data-expression="happy"] .eye-open,
+.app[data-expression="playful"] .eye-open {
+  opacity: 0;
+}
+
+.app[data-expression="happy"] .eye-happy,
+.app[data-expression="playful"] .eye-happy {
+  opacity: 1;
+}
+
+.app[data-expression="happy"] .mouth-soft,
+.app[data-expression="playful"] .mouth-soft {
+  opacity: 0;
+}
+
+.app[data-expression="happy"] .mouth-happy,
+.app[data-expression="playful"] .mouth-happy {
+  opacity: 1;
+}
+
+.app[data-expression="happy"] .blush,
+.app[data-expression="playful"] .blush {
+  opacity: 0.56;
+}
+
+.app[data-expression="shy"] .blush {
+  opacity: 0.72;
+}
+
+.app[data-expression="shy"] #head-inner {
+  transform: rotate(-4deg) translateY(2px);
+}
+
+.app[data-expression="curious"] .brow-default,
+.app[data-expression="thinking"] .brow-default {
+  opacity: 0;
+}
+
+.app[data-expression="curious"] .brow-raised,
+.app[data-expression="thinking"] .brow-raised {
+  opacity: 1;
+}
+
+.app[data-expression="curious"] .mouth-soft {
+  opacity: 0;
+}
+
+.app[data-expression="curious"] .mouth-open {
+  opacity: 1;
+}
+
+.app[data-expression="curious"] #head-inner {
+  transform: rotate(3.4deg);
+}
+
+.app[data-expression="thinking"] #head-inner {
+  transform: rotate(-2.6deg) translateY(1px);
+}
+
+.app[data-expression="thinking"] .mouth-soft {
+  opacity: 0;
+}
+
+.app[data-expression="thinking"] .mouth-flat {
+  opacity: 1;
+}
+
+.app[data-expression="sleepy"] .eye-open {
+  opacity: 0;
+}
+
+.app[data-expression="sleepy"] .eye-sleep {
+  opacity: 1;
+}
+
+.app[data-expression="sleepy"] .zzz {
+  opacity: 1;
+}
+
+.app[data-expression="sleepy"] #head-inner {
+  transform: rotate(-2.4deg) translateY(3px);
+}
+
+.app[data-expression="sleepy"] #body-group {
+  animation-duration: 7.2s;
+}
+
+.app[data-expression="sad"] .brow-default {
+  opacity: 0;
+}
+
+.app[data-expression="sad"] .brow-sad {
+  opacity: 1;
+}
+
+.app[data-expression="sad"] .mouth-soft {
+  opacity: 0;
+}
+
+.app[data-expression="sad"] .mouth-sad {
+  opacity: 1;
+}
+
+.app[data-expression="sad"] .blush {
+  opacity: 0.12;
+}
+
+.app[data-expression="sad"] #head-inner {
+  transform: rotate(-3deg) translateY(3px);
+}
+
+.app[data-expression="sad"] #body-group {
+  animation-duration: 6.4s;
+}
+
+/* gestures and micro-motion */
+
+.app[data-gesture="wave"] #arm-right {
+  animation: waveArm 0.55s ease-in-out 2;
+}
+
+.app[data-gesture="nod"] #head-group {
+  animation: nodHead 0.72s ease-in-out 1;
+}
+
+.app[data-gesture="shake"] #head-inner {
+  animation: shakeHead 0.6s ease-in-out 1;
+}
+
+.app[data-gesture="shy"] #head-inner {
+  transform: rotate(-5deg) translateY(3px);
+}
+
+.app[data-gesture="hug"] #arm-left,
+.app[data-gesture="hug"] #arm-right {
+  animation: hugArms 0.9s ease-in-out 1;
+}
+
+.app[data-gesture="sparkle"] .sparkles {
+  animation: sparkleBurst 1.2s ease-out 1;
+}
+
+.app.is-petted #character-root {
+  transform-box: view-box;
+  transform-origin: 190px 320px;
+  animation: petSquish 0.48s var(--ease-out);
+}
+
+.app.is-nudged #character-svg {
+  animation: nudgeBody 0.55s ease-in-out;
+}
+
+.app.is-quiet #body-group {
+  animation-duration: 7.6s;
+}
+
+.app.is-dragging #character-root {
+  transform-box: view-box;
+  transform-origin: 190px 240px;
+  animation: dangleBody 0.65s ease-in-out infinite alternate;
+}
+
+.app.is-dragging #leg-left {
+  animation-duration: 1.2s;
+}
+
+.app.is-dragging #leg-right {
+  animation-duration: 1.05s;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: translateY(0) scaleX(1);
+  }
+  50% {
+    transform: translateY(-1.7px) scaleX(1.004);
+  }
+}
+
+@keyframes blink {
+  0%,
+  43%,
+  47%,
+  100% {
+    transform: scaleY(1);
+  }
+  45% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes ahogeSway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes scarfSway {
+  0%,
+  100% {
+    transform: rotate(-1.4deg);
+  }
+  50% {
+    transform: rotate(2.8deg);
+  }
+}
+
+@keyframes legSwingLeft {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.4deg);
+  }
+}
+
+@keyframes legSwingRight {
+  0%,
+  100% {
+    transform: rotate(1.1deg);
+  }
+  50% {
+    transform: rotate(-1.3deg);
+  }
+}
+
+@keyframes steamRise {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.32;
+  }
+  50% {
+    transform: translateY(-2px);
+    opacity: 0.62;
+  }
+}
+
+@keyframes steamDrift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes sparkleTwinkle {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: scale(0.85);
+    transform-origin: center;
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.08);
+    transform-origin: center;
+  }
+}
+
+@keyframes sparkleBurst {
+  0% {
+    opacity: 0.4;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes zzzFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-6px);
+    opacity: 0.8;
+  }
+}
+
+@keyframes waveArm {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-18deg) translateY(-2px);
+  }
+}
+
+@keyframes nodHead {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  35% {
+    transform: translateY(3px) rotate(1deg);
+  }
+  65% {
+    transform: translateY(2px) rotate(0.4deg);
+  }
+}
+
+@keyframes shakeHead {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-4deg);
+  }
+  55% {
+    transform: rotate(3.4deg);
+  }
+  80% {
+    transform: rotate(-1.6deg);
+  }
+}
+
+@keyframes hugArms {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  45% {
+    transform: rotate(11deg) translateY(-3px);
+  }
+}
+
+@keyframes petSquish {
+  0% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(1.025, 0.975) translateY(2px);
+  }
+  62% {
+    transform: scale(0.985, 1.018) translateY(-1px);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes nudgeBody {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(2px);
+  }
+  75% {
+    transform: translateX(-1px);
+  }
+}
+
+@keyframes dangleBody {
+  from {
+    transform: rotate(-2.2deg) translateY(-2px);
+  }
+  to {
+    transform: rotate(2.2deg) translateY(1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #body-group,
+  #leg-left,
+  #leg-right,
+  #ahoge,
+  #scarf-tail,
+  .eye-open,
+  .sparkles path,
+  .zzz path {
+    animation: none;
+  }
+}

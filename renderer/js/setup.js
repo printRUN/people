@@ -1,0 +1,806 @@
+import {
+  STYLE_QUESTIONS,
+  FORM_LABELS,
+  VOICE_LABELS,
+  ACCESSORY_LABELS,
+  HABITAT_LABELS,
+  TIME_LABELS,
+  MOOD_PALETTES,
+  defaultAnswers,
+  answersFromOptions,
+  generateStyle,
+} from './style-lab.js';
+import { portraitSvg } from './style-visuals.js';
+
+const PROVIDERS = [
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+  },
+  {
+    id: 'moonshot',
+    name: 'Moonshot',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    model: 'moonshot-v1-8k',
+  },
+  {
+    id: 'siliconflow',
+    name: '硅基流动',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'Qwen/Qwen2.5-7B-Instruct',
+  },
+  { id: 'custom', name: '自定义接口', baseUrl: '', model: '' },
+];
+
+const GENERATING_LINES = [
+  '正在把一句话晒成颜色…',
+  '在旧纸和苔藓之间找一种光…',
+  '给它想一个不太常见的名字…',
+  '正在决定它要不要有耳朵…',
+  '把它的小毛病也一起放进口袋…',
+  '快好了。它在试第一句开场白。',
+];
+
+function esc(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function providerOf(id) {
+  return PROVIDERS.find((provider) => provider.id === id) || PROVIDERS[0];
+}
+
+function safeName(value, fallback = '阿念') {
+  const text = String(value || '')
+    .replace(/\s+/g, '')
+    .replace(/[^\u4e00-\u9fa5A-Za-z0-9·]/g, '')
+    .slice(0, 8);
+  return text || fallback;
+}
+
+export class SetupWizard {
+  constructor({
+    container,
+    api,
+    config = null,
+    existingStyle = null,
+    mode = 'initial',
+    required = false,
+    allowSimple = false,
+    onSimpleStart,
+    onComplete,
+    onCancel,
+    onExit,
+    onAIConfigured,
+  } = {}) {
+    this.container = container;
+    this.api = api;
+    this.mode = mode;
+    this.required = Boolean(required || mode === 'initial');
+    this.allowSimple = Boolean(allowSimple);
+    this.onSimpleStart = onSimpleStart;
+    this.config = config;
+    this.existingStyle = existingStyle;
+    this.onComplete = onComplete;
+    this.onCancel = onCancel;
+    this.onExit = onExit;
+    this.onAIConfigured = onAIConfigured;
+
+    this.step = 'ai';
+    this.aiError = '';
+    this.styleError = '';
+    this.aiReturnsToQuiz = false;
+    this.showKey = false;
+    this.busy = false;
+    this.variant = 0;
+    this.destroyed = false;
+    this.answers = answersFromOptions(existingStyle?.quiz || defaultAnswers());
+    this.generatedStyle = existingStyle || null;
+    this.generationNote = '';
+    this.providerId = this.config?.providerId || 'deepseek';
+    this.aiDraft = {
+      providerId: this.providerId,
+      baseUrl: this.config?.baseUrl || providerOf(this.providerId).baseUrl,
+      model: this.config?.model || providerOf(this.providerId).model,
+      apiKey: '',
+    };
+    this._statusTimer = null;
+    this._statusIndex = 0;
+    this._boundClick = (event) => this.onClick(event);
+    this._boundSubmit = (event) => this.onSubmit(event);
+    this._boundInput = (event) => this.onInput(event);
+    this._boundKeyDown = (event) => this.onKeyDown(event);
+
+    if (mode === 'initial') {
+      this.step = this.config?.configured ? 'quiz' : 'ai';
+    } else if (mode === 'style') {
+      this.step = this.config?.configured ? 'quiz' : 'ai';
+    } else {
+      this.step = 'ai';
+    }
+
+    this.container.hidden = false;
+    this.container.addEventListener('click', this._boundClick);
+    this.container.addEventListener('submit', this._boundSubmit);
+    this.container.addEventListener('input', this._boundInput);
+    this.container.addEventListener('keydown', this._boundKeyDown);
+    this.render();
+  }
+
+  destroy() {
+    this.destroyed = true;
+    this.stopStatusTimer();
+    this.container.removeEventListener('click', this._boundClick);
+    this.container.removeEventListener('submit', this._boundSubmit);
+    this.container.removeEventListener('input', this._boundInput);
+    this.container.removeEventListener('keydown', this._boundKeyDown);
+    this.container.hidden = true;
+    this.container.innerHTML = '';
+  }
+
+  close() {
+    this.destroy();
+    if (this.required) {
+      this.onExit?.();
+    } else {
+      this.onCancel?.();
+    }
+  }
+
+  focusWindow() {
+    try {
+      this.api?.focusWindow?.();
+    } catch {
+      // ignore
+    }
+  }
+
+  render() {
+    if (this.destroyed) return;
+    this.stopStatusTimer();
+    this.container.className = `setup-root setup-${this.step}`;
+    let html = '';
+    if (this.step === 'ai') html = this.renderAI();
+    else if (this.step === 'quiz') html = this.renderQuiz();
+    else if (this.step === 'generating') html = this.renderGenerating();
+    else if (this.step === 'preview') html = this.renderPreview();
+    this.container.innerHTML = html;
+    this.focusWindow();
+  }
+
+  shell({ stepLabel, kicker, title, subtitle, body, footer, closable = false }) {
+    return `
+      <div class="setup-backdrop"></div>
+      <section class="setup-shell" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="setup-tape" aria-hidden="true"></div>
+        <header class="setup-header">
+          <div class="setup-brand">
+            <span class="setup-logo" aria-hidden="true">✦</span>
+            <span class="setup-brand-name">ANIAN</span>
+            <span class="setup-step">${esc(stepLabel)}</span>
+          </div>
+          ${closable ? `<button class="setup-close" type="button" data-action="cancel" aria-label="关闭设置">×</button>` : ''}
+          <div class="setup-kicker">${esc(kicker)}</div>
+          <h1 class="setup-title">${title}</h1>
+          ${subtitle ? `<p class="setup-subtitle">${esc(subtitle)}</p>` : ''}
+        </header>
+        ${body}
+        ${footer}
+      </section>
+    `;
+  }
+
+  renderAI() {
+    const existingKey = Boolean(this.config?.hasKey);
+    const keyHint = this.config?.keyHint || '';
+    const isRedefine = this.mode === 'redefine';
+    const providers = PROVIDERS.map(
+      (provider) => `
+      <button type="button" class="provider-chip ${
+        this.providerId === provider.id ? 'is-selected' : ''
+      }" data-action="provider" data-provider="${provider.id}" aria-pressed="${
+        this.providerId === provider.id
+      }">${esc(provider.name)}</button>`,
+    ).join('');
+    const body = `
+      <div class="setup-body">
+        ${
+          isRedefine
+            ? `<div class="setup-note is-redefine">
+                <span class="setup-note-icon">↺</span>
+                <p>重新定义会更新它的名字、样子和几件小事。${this.existingStyle ? '你们一起记得的事会保留。' : ''}</p>
+              </div>`
+            : ''
+        }
+        <div class="setup-note">
+          <span class="setup-note-icon">⌁</span>
+          <p>它需要一个会思考的大脑。用你自己的 OpenAI 兼容接口；密钥只留在这台电脑里。</p>
+        </div>
+        <form class="setup-form" id="ai-config-form" data-ai-form>
+          <div class="setup-field">
+            <div class="setup-label">模型提供方</div>
+            <div class="provider-grid">${providers}</div>
+          </div>
+          <label class="setup-field">
+            <span class="setup-label">API Key</span>
+            <span class="key-wrap">
+              <input class="setup-input key-input" name="apiKey" type="${this.showKey ? 'text' : 'password'}"
+                autocomplete="new-password" spellcheck="false"
+                placeholder="${existingKey ? `已保存 ${esc(keyHint)}，留空则不修改` : 'sk-…'}"
+                value="${esc(this.aiDraft.apiKey)}" />
+              <button class="key-toggle" type="button" data-action="toggle-key">${
+                this.showKey ? '隐藏' : '显示'
+              }</button>
+            </span>
+            <span class="setup-help">${
+              existingKey
+                ? '这台电脑上已经存过一个 Key。留空会继续使用它。'
+                : '只通过主进程发送给你的模型服务，不会写进人格存档。'
+            }</span>
+          </label>
+          <label class="setup-field">
+            <span class="setup-label">Base URL</span>
+            <input class="setup-input" name="baseUrl" type="url" autocomplete="off" spellcheck="false"
+              placeholder="https://api.deepseek.com/v1" value="${esc(this.aiDraft.baseUrl)}" />
+            <span class="setup-help">需要是 OpenAI 兼容的地址，通常以 <code>/v1</code> 结尾。</span>
+          </label>
+          <label class="setup-field">
+            <span class="setup-label">模型名</span>
+            <input class="setup-input" name="model" type="text" autocomplete="off" spellcheck="false"
+              placeholder="deepseek-chat" value="${esc(this.aiDraft.model)}" />
+          </label>
+          <div class="setup-security">
+            <span class="security-dot"></span>
+            <span>Windows 系统加密保存 · 仅用于本机调用 · 不上传到别的地方</span>
+          </div>
+        </form>
+      </div>
+    `;
+    const footer = `
+      <footer class="setup-footer setup-footer-sticky">
+        ${
+          this.aiError
+            ? `<div class="setup-error setup-error-inline" role="alert"><strong>没有连上</strong>${esc(
+                this.aiError,
+              )}</div>`
+            : ''
+        }
+        <button class="setup-primary" type="submit" form="ai-config-form" ${
+          this.busy ? 'disabled' : ''
+        }>
+          ${this.busy ? '<span class="setup-spinner"></span>正在验证连接…' : '连接并继续'}
+        </button>
+        ${
+          this.allowSimple && !this.busy
+            ? `<button class="setup-simple-link" type="button" data-action="simple-start">
+                <span>先不配置 AI</span>
+                <em>体验写好的初始版阿念 →</em>
+              </button>`
+            : ''
+        }
+        <div class="setup-footer-row">
+          ${
+            this.aiReturnsToQuiz
+              ? `<button class="setup-text-button" type="button" data-action="back-to-quiz">返回风格选择</button>`
+              : this.required
+                ? `<button class="setup-text-button" type="button" data-action="exit">先退出</button>`
+                : `<button class="setup-text-button" type="button" data-action="cancel">暂不修改</button>`
+          }
+          <span class="setup-footer-note">第一次会发送一条极短的连接测试</span>
+        </div>
+      </footer>
+    `;
+    return this.shell({
+      stepLabel: this.mode === 'initial' || isRedefine ? '01 / 02' : 'AI',
+      kicker: isRedefine ? 'BEGIN AGAIN' : 'FIRST LIGHT',
+      title: isRedefine ? '回到起点<br />重新认识一次' : '先给它一个<br />会思考的大脑',
+      subtitle: isRedefine
+        ? '可以换一个模型或 Key，再重新选择它的样子。'
+        : '之后它会长成什么样，也会由你的模型一起参与决定。',
+      body,
+      footer,
+      closable: !this.required,
+    });
+  }
+
+  renderQuiz() {
+    const questions = STYLE_QUESTIONS.map((question) => {
+      const options = question.options
+        .map((option) => {
+          const selected = this.answers[question.id] === option.id;
+          const swatches =
+            question.id === 'mood'
+              ? `<span class="mood-swatch" style="--swatch-a:${
+                  MOOD_PALETTES[option.id]?.outfit || '#7C8967'
+                };--swatch-b:${MOOD_PALETTES[option.id]?.accent || '#BF674B'};--swatch-c:${
+                  MOOD_PALETTES[option.id]?.glow || '#E8C47E'
+                }"></span>`
+              : '';
+          return `
+            <button type="button" class="choice-card ${selected ? 'is-selected' : ''}" data-action="choice"
+              data-question="${question.id}" data-option="${option.id}" aria-pressed="${selected}">
+              ${swatches}
+              <span class="choice-label">${esc(option.label)}</span>
+              ${option.hint ? `<span class="choice-hint">${esc(option.hint)}</span>` : ''}
+            </button>`;
+        })
+        .join('');
+      return `
+        <section class="style-question">
+          <div class="style-question-head">
+            <h2>${esc(question.title)}</h2>
+            <span>${esc(question.hint)}</span>
+          </div>
+          <div class="choice-grid">${options}</div>
+        </section>
+      `;
+    }).join('');
+
+    const body = `
+      <div class="setup-body">
+        <div class="setup-note">
+          <span class="setup-note-icon">✎</span>
+          <p>写一句话，再挑几样。模型会把它们揉成一套只属于你的样子和语气。</p>
+        </div>
+        <label class="setup-field sentence-field">
+          <span class="setup-label">用一句话说，你想在桌角遇见什么？</span>
+          <textarea class="setup-textarea" id="style-sentence" rows="3" maxlength="180"
+            placeholder="比如：像一杯放温的茶，安静地陪我加班。">${esc(this.answers.sentence)}</textarea>
+          <span class="setup-help">可以写气味、光线、一种感觉，或者某个具体的东西。</span>
+        </label>
+        ${questions}
+        <div class="setup-security">
+          <span class="security-dot"></span>
+          <span>这句话和上面的选择会发送给你配置的模型，用来生成它的名字、颜色与开场白。</span>
+        </div>
+      </div>
+      <footer class="setup-footer setup-footer-sticky">
+        ${
+          this.styleError
+            ? `<div class="setup-error setup-error-inline" role="alert"><strong>还不能开始</strong>${esc(
+                this.styleError,
+              )}</div>`
+            : ''
+        }
+        <button class="setup-primary" type="button" data-action="generate">
+          生成我的小人
+        </button>
+        ${
+          this.allowSimple
+            ? `<button class="setup-simple-link is-compact" type="button" data-action="simple-start">
+                <span>先体验写好的初始版阿念</span>
+                <em>不需要 AI，随时可以回来重新定义 →</em>
+              </button>`
+            : ''
+        }
+        <div class="setup-footer-row">
+          <button class="setup-text-button" type="button" data-action="edit-ai">修改 AI 连接</button>
+          ${
+            this.required
+              ? `<button class="setup-text-button" type="button" data-action="exit">先退出</button>`
+              : `<button class="setup-text-button" type="button" data-action="cancel">取消</button>`
+          }
+          <span class="setup-footer-note">不满意可以再长一版</span>
+        </div>
+      </footer>
+    `;
+    return this.shell({
+      stepLabel: '02 / 02',
+      kicker: 'MAKE IT THEIRS',
+      title: '让它长成<br />你喜欢的样子',
+      subtitle: '一句话 + 几样东西。不是换皮肤，是长成只属于你的那一个。',
+      body,
+      footer: '',
+      closable: !this.required,
+    });
+  }
+
+  renderGenerating() {
+    return this.shell({
+      stepLabel: '02 / 02',
+      kicker: 'A SMALL BECOMING',
+      title: '正在长成<br />你的样子',
+      subtitle: '这一步可能会花十几秒。不要关掉它。',
+      body: `
+        <div class="setup-body generating-body">
+          <div class="generating-orb" aria-hidden="true"><span></span><i></i><i></i><i></i></div>
+          <p class="generating-status">${GENERATING_LINES[0]}</p>
+          <div class="generating-lines" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p class="generating-note">${esc(this.answers.sentence || '')}</p>
+        </div>
+      `,
+      footer: `
+        <footer class="setup-footer setup-footer-sticky">
+          <button class="setup-text-button" type="button" data-action="cancel-generation">${
+            this.required ? '先退出' : '先不换了'
+          }</button>
+        </footer>
+      `,
+    });
+  }
+
+  renderPreview() {
+    const style = this.generatedStyle;
+    if (!style) return this.renderQuiz();
+    const moodLabel =
+      STYLE_QUESTIONS[0].options.find((option) => option.id === style.mood)?.label || '桌角';
+    const palette = style.palette || {};
+    const swatches = ['outfit', 'hair', 'accent', 'glow', 'paper', 'books', 'leaf']
+      .map(
+        (key) =>
+          `<span class="palette-swatch" style="--swatch:${esc(
+            palette[key] || '#E8C47E',
+          )}" title="${key}"></span>`,
+      )
+      .join('');
+    const habit = style.habit || {};
+    const intention = style.intention || {};
+    const body = `
+      <div class="setup-body preview-body">
+        ${
+          this.generationNote
+            ? `<div class="setup-error is-soft" role="status"><strong>先把这版给你</strong>${esc(
+                this.generationNote,
+              )}</div>`
+            : ''
+        }
+        <div class="style-preview-card">
+          <div class="style-portrait-wrap">${portraitSvg(style)}</div>
+          <div class="style-preview-info">
+            <span class="preview-kicker">${esc(moodLabel)} · ${esc(
+              FORM_LABELS[style.species] || '小人',
+            )}</span>
+            <label class="preview-name-field">
+              <span class="sr-only">它的名字</span>
+              <input class="preview-name-input" id="style-name" type="text" maxlength="8"
+                value="${esc(style.name)}" aria-label="它的名字" />
+            </label>
+            <p class="preview-tagline">${esc(style.tagline || '')}</p>
+            <div class="preview-tags">
+              <span>${esc(VOICE_LABELS[style.voice] || '')}</span>
+              <span>${esc(ACCESSORY_LABELS[style.accessory] || '')}</span>
+              <span>${esc(HABITAT_LABELS[style.habitat] || '')}</span>
+            </div>
+            <div class="palette-row">${swatches}</div>
+          </div>
+        </div>
+
+        <div class="preview-quote">
+          <span class="preview-quote-mark">“</span>
+          <p>${esc(style.sampleLine || style.greeting || '')}</p>
+          <span class="preview-quote-owner">— ${esc(style.name)}</span>
+        </div>
+
+        <div class="preview-detail-grid">
+          <div class="preview-detail">
+            <span class="preview-detail-label">它的小习惯</span>
+            <strong>${esc(habit.title || '给自己留一点时间')}</strong>
+            <p>${esc(habit.ritual || '')} · ${esc(TIME_LABELS[habit.timeHint] || '每天')}</p>
+          </div>
+          <div class="preview-detail">
+            <span class="preview-detail-label">它的小打算</span>
+            <strong>${esc(intention.title || '给自己找一件小事')}</strong>
+            <p>${esc(intention.motive || '')}</p>
+          </div>
+        </div>
+
+        <div class="preview-catchphrases">
+          ${(style.catchphrases || [])
+            .slice(0, 3)
+            .map((line) => `<span>“${esc(line)}”</span>`)
+            .join('')}
+        </div>
+        <p class="preview-note">这不是皮肤。它的名字、颜色、耳朵、语气、习惯和一个小打算，都会一起留下来。</p>
+      </div>
+      <footer class="setup-footer setup-footer-sticky">
+        <button class="setup-primary" type="button" data-action="accept">就是它了</button>
+        <div class="setup-footer-row">
+          <button class="setup-text-button" type="button" data-action="regenerate">再长一版</button>
+          <button class="setup-text-button" type="button" data-action="edit-answers">改改答案</button>
+          ${
+            this.required
+              ? ''
+              : `<button class="setup-text-button" type="button" data-action="cancel">取消</button>`
+          }
+        </div>
+      </footer>
+    `;
+    return this.shell({
+      stepLabel: '02 / 02',
+      kicker: 'THIS ONE IS YOURS',
+      title: '它长成了<br />这个样子',
+      subtitle: '如果对了，就让它留下来。之后也可以再换。',
+      body,
+      footer: '',
+      closable: !this.required,
+    });
+  }
+
+  onClick(event) {
+    const target = event.target.closest('[data-action]');
+    if (!target) return;
+    const action = target.dataset.action;
+    if (action === 'provider') {
+      event.preventDefault();
+      this.captureAIDraft();
+      this.providerId = target.dataset.provider;
+      const provider = providerOf(this.providerId);
+      this.aiDraft.providerId = this.providerId;
+      if (provider.id !== 'custom') {
+        this.aiDraft.baseUrl = provider.baseUrl;
+        this.aiDraft.model = provider.model;
+      }
+      this.aiError = '';
+      this.render();
+      return;
+    }
+    if (action === 'toggle-key') {
+      event.preventDefault();
+      this.captureAIDraft();
+      this.showKey = !this.showKey;
+      this.render();
+      return;
+    }
+    if (action === 'choice') {
+      event.preventDefault();
+      this.answers[target.dataset.question] = target.dataset.option;
+      const group = target.closest('.style-question');
+      group?.querySelectorAll('[data-action="choice"]').forEach((button) => {
+        const selected = button === target;
+        button.classList.toggle('is-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      return;
+    }
+    if (action === 'generate') {
+      event.preventDefault();
+      this.startGeneration(false);
+      return;
+    }
+    if (action === 'regenerate') {
+      event.preventDefault();
+      this.startGeneration(true);
+      return;
+    }
+    if (action === 'edit-answers') {
+      event.preventDefault();
+      this.step = 'quiz';
+      this.render();
+      return;
+    }
+    if (action === 'edit-ai' || action === 'back-to-ai') {
+      event.preventDefault();
+      this.aiReturnsToQuiz = this.step === 'quiz';
+      this.step = 'ai';
+      this.aiError = '';
+      this.render();
+      return;
+    }
+    if (action === 'back-to-quiz') {
+      event.preventDefault();
+      this.aiReturnsToQuiz = false;
+      this.step = 'quiz';
+      this.render();
+      return;
+    }
+    if (action === 'accept') {
+      event.preventDefault();
+      this.acceptStyle();
+      return;
+    }
+    if (action === 'simple-start') {
+      event.preventDefault();
+      this.destroy();
+      this.onSimpleStart?.();
+      return;
+    }
+    if (action === 'cancel-generation') {
+      event.preventDefault();
+      this.close();
+      return;
+    }
+    if (action === 'exit') {
+      event.preventDefault();
+      this.close();
+      return;
+    }
+    if (action === 'cancel') {
+      event.preventDefault();
+      this.close();
+      return;
+    }
+  }
+
+  onInput(event) {
+    const target = event.target;
+    if (target.matches('.setup-input')) {
+      this.captureAIDraft();
+      if (['baseUrl', 'model'].includes(target.name) && this.providerId !== 'custom') {
+        const preset = providerOf(this.providerId);
+        const baseMismatch = target.name === 'baseUrl' && this.aiDraft.baseUrl !== preset.baseUrl;
+        const modelMismatch = target.name === 'model' && this.aiDraft.model !== preset.model;
+        if (baseMismatch || modelMismatch) {
+          this.providerId = 'custom';
+          this.aiDraft.providerId = 'custom';
+          this.container.querySelectorAll('.provider-chip').forEach((button) => {
+            const selected = button.dataset.provider === 'custom';
+            button.classList.toggle('is-selected', selected);
+            button.setAttribute('aria-pressed', String(selected));
+          });
+        }
+      }
+    }
+    if (target.id === 'style-sentence') {
+      this.answers.sentence = String(target.value || '').slice(0, 180);
+      if (this.styleError) {
+        this.styleError = '';
+        this.container.querySelector('.setup-footer .setup-error')?.remove();
+      }
+    }
+  }
+
+  onKeyDown(event) {
+    if (event.key === 'Escape' && !this.required) {
+      event.preventDefault();
+      this.close();
+    }
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && this.step === 'quiz') {
+      event.preventDefault();
+      this.startGeneration(false);
+    }
+  }
+
+  captureAIDraft() {
+    const form = this.container.querySelector('[data-ai-form]');
+    if (!form) return;
+    this.aiDraft = {
+      providerId: this.providerId,
+      baseUrl: form.querySelector('[name="baseUrl"]')?.value.trim() || '',
+      model: form.querySelector('[name="model"]')?.value.trim() || '',
+      apiKey: form.querySelector('[name="apiKey"]')?.value || '',
+    };
+  }
+
+  async onSubmit(event) {
+    const form = event.target.closest('[data-ai-form]');
+    if (!form) return;
+    event.preventDefault();
+    if (this.busy) return;
+    this.captureAIDraft();
+    if (!this.aiDraft.baseUrl || !this.aiDraft.model) {
+      this.aiError = 'Base URL 和模型名都要填。';
+      this.render();
+      return;
+    }
+    if (!this.aiDraft.apiKey && !this.config?.hasKey) {
+      this.aiError = '请填写 API Key。';
+      this.render();
+      return;
+    }
+    this.busy = true;
+    this.aiError = '';
+    this.render();
+    try {
+      const result = await this.api.configureAI({
+        providerId: this.providerId,
+        baseUrl: this.aiDraft.baseUrl,
+        model: this.aiDraft.model,
+        apiKey: this.aiDraft.apiKey,
+      });
+      if (this.destroyed) return;
+      if (!result?.ok) {
+        this.aiError = result?.error || '连接失败。';
+        this.busy = false;
+        this.render();
+        return;
+      }
+      this.config = result.config;
+      this.aiDraft.apiKey = '';
+      this.aiError = '';
+      this.busy = false;
+      this.onAIConfigured?.(result.config);
+      if (this.mode === 'ai') {
+        this.onComplete?.({
+          mode: 'ai',
+          aiConfig: result.config,
+        });
+        this.destroy();
+        return;
+      }
+      this.step = 'quiz';
+      this.render();
+    } catch (error) {
+      this.aiError = error?.message || '连接失败。';
+      this.busy = false;
+      this.render();
+    }
+  }
+
+  async startGeneration(isRegenerate = false) {
+    const sentence = this.answers.sentence.trim();
+    if (sentence.length < 4) {
+      this.styleError = '再写长一点点吧，至少四个字。';
+      this.render();
+      return;
+    }
+    try {
+      this.captureAIDraft();
+    } catch {
+      // no-op
+    }
+    if (!this.config?.configured) {
+      this.aiError = '还没有可用的 AI 连接。';
+      this.step = 'ai';
+      this.render();
+      return;
+    }
+    this.styleError = '';
+    if (isRegenerate) this.variant += 1;
+    this.step = 'generating';
+    this.render();
+    this.startStatusRotation();
+    const result = await generateStyle({
+      answers: this.answers,
+      variant: this.variant,
+      callAI: async (payload) => {
+        if (!this.api?.aiComplete) throw new Error('AI 通道不可用。');
+        return this.api.aiComplete(payload);
+      },
+    });
+    if (this.destroyed) return;
+    this.stopStatusTimer();
+    this.generatedStyle = result.style;
+    this.generationNote =
+      result.source === 'local'
+        ? `模型这次没接上：${String(result.error || '').replace(/[。！？!?]+$/g, '')}。先用一套本地风格给你，可以再试试。`
+        : '';
+    this.step = 'preview';
+    this.render();
+  }
+
+  startStatusRotation() {
+    this.stopStatusTimer();
+    this._statusIndex = 0;
+    this._statusTimer = window.setInterval(() => {
+      this._statusIndex = (this._statusIndex + 1) % GENERATING_LINES.length;
+      const status = this.container.querySelector('.generating-status');
+      if (status) status.textContent = GENERATING_LINES[this._statusIndex];
+    }, 1600);
+  }
+
+  stopStatusTimer() {
+    if (this._statusTimer) {
+      window.clearInterval(this._statusTimer);
+      this._statusTimer = null;
+    }
+  }
+
+  acceptStyle() {
+    if (!this.generatedStyle) return;
+    const input = this.container.querySelector('#style-name');
+    const name = safeName(input?.value, this.generatedStyle.name || '阿念');
+    const style = {
+      ...this.generatedStyle,
+      name,
+      quiz: { ...this.answers },
+    };
+    this.onComplete?.({
+      mode: this.mode,
+      style,
+      answers: { ...this.answers },
+    });
+    this.destroy();
+  }
+}
