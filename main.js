@@ -195,10 +195,13 @@ function clampWindowPosition(x, y) {
   const bounds = mainWindow.getBounds();
   const display = screen.getDisplayNearestPoint({ x, y });
   const area = display.workArea;
-  const minVisible = 120;
   return {
-    x: Math.round(Math.min(Math.max(x, area.x - bounds.width + minVisible), area.x + area.width - minVisible)),
-    y: Math.round(Math.min(Math.max(y, area.y - 30), area.y + area.height - 80)),
+    x: Math.round(
+      Math.min(Math.max(x, area.x), area.x + area.width - bounds.width),
+    ),
+    y: Math.round(
+      Math.min(Math.max(y, area.y), area.y + area.height - bounds.height),
+    ),
   };
 }
 
@@ -770,6 +773,19 @@ function registerIpc() {
         false,
       );
     }
+    const current = mainWindow.getBounds();
+    const start = clampWindowPosition(current.x, current.y);
+    if (start.x !== current.x || start.y !== current.y) {
+      mainWindow.setBounds(
+        {
+          x: start.x,
+          y: start.y,
+          width: expected.width,
+          height: expected.height,
+        },
+        false,
+      );
+    }
     dragSession = {
       startCursor: screen.getCursorScreenPoint(),
       startBounds: mainWindow.getBounds(),
@@ -804,12 +820,18 @@ function registerIpc() {
     if (!mainWindow) return;
     const bounds = mainWindow.getBounds();
     const expected = getWindowDimensions();
-    if (bounds.width > expected.width + 4 || bounds.height > expected.height + 4) {
-      startupLog(`drag:end repaired size ${bounds.width}x${bounds.height}`);
+    const final = clampWindowPosition(bounds.x, bounds.y);
+    if (
+      bounds.width > expected.width + 4 ||
+      bounds.height > expected.height + 4 ||
+      final.x !== bounds.x ||
+      final.y !== bounds.y
+    ) {
+      startupLog(`drag:end repaired bounds=${JSON.stringify(bounds)}`);
       mainWindow.setBounds(
         {
-          x: bounds.x,
-          y: bounds.y,
+          x: final.x,
+          y: final.y,
           width: expected.width,
           height: expected.height,
         },
