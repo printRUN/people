@@ -123,44 +123,46 @@
 | `Ctrl + Alt + A` | 显示 / 隐藏 |
 | `Esc` | 关掉本子或当前气泡 |
 
-## 直接开始
+## 点击启动
 
 **Windows 10 / 11**
 
-1. 双击 `start-anian.bat` 或 `启动阿念.bat`。
-2. 第一次运行时会检测依赖。如果 Electron 运行时缺失，会询问是否安装，输入 `Y` 即可自动执行 `npm install`。
-3. 安装完成后会自动启动，第一次打开会进入首次配置页。
+双击：
 
-> 通过 GitHub 克隆或下载的源码**不包含** `node_modules` 和 Electron 运行时。只有在本机完成一次依赖安装后才能启动（双击 bat 输入 `Y` 会自动完成）。
-> 需要安装 **Node.js 20 或更新版本**（自带 npm）。如果 Electron 下载很慢，可以先用下面的镜像命令手动安装。
+```text
+启动阿念.bat
+```
 
-也可以直接双击 `阿念.vbs`（无控制台窗口启动）。如果依赖还没安装，它会打开一个可见的安装窗口，而不是静默失败。
+只需要这一个入口。
 
-依赖安装：
+- 第一次启动时，如果本机还没有 Electron 运行时，它会自动从 npmmirror 下载约 160 MB 的便携运行时到 `.runtime\`，然后启动。
+- **不需要安装 Node.js**，也不需要手动执行 `npm install`。
+- 下载完成后会记住运行时；以后双击就是直接启动。
+- 第一次进入应用后，进入首次配置页，可以选择简易版或配置 AI。
+
+如果首次下载被网络中断，重新双击即可。也可以手动下载
+`https://npmmirror.com/mirrors/electron/45.6.1/electron-v45.6.1-win32-x64.zip`，
+解压到项目下的 `.runtime\electron-v45.6.1-win32-x64` 后再次双击。
+（ARM64 设备请下载对应的 `electron-v45.6.1-win32-arm64.zip`。）
+
+如果启动窗口停在错误信息上，按提示检查网络后再次双击即可；下载失败不会破坏已有运行时。
+
+### 开发时启动
+
+如果你要运行测试或改代码，才需要 Node.js：
 
 ```bash
 npm install
-```
-
-安装完成后也可以从终端启动：
-
-```bash
 npm start
+npm test
 ```
 
-如果 Electron 下载缓慢，可以先在 PowerShell 里设置镜像：
+如果开发安装时 Electron 下载缓慢：
 
 ```powershell
 $env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
 npm install
 ```
-
-### 启动失败时
-
-1. 先确认当前目录下存在 `node_modules\electron\dist\electron.exe`。
-2. 双击 `诊断启动.bat`。它会保留命令行输出，并把日志写到 `startup-debug.log`；把日志内容发出来即可定位。
-3. 如果提示 `npm` 不存在，请安装 Node.js 20+ 后重新打开终端。
-4. 如果提示 Electron 运行时缺失，请在项目目录打开终端执行 `npm install`，或双击 `start-anian.bat` 并输入 `Y`。
 
 ## 数据与隐私
 
@@ -187,6 +189,8 @@ npm install
 ## 技术结构
 
 ```text
+启动阿念.bat              唯一的用户启动入口；首次运行自动下载便携 Electron
+.runtime/                首次启动下载的 Electron（约 160 MB，不进入仓库）
 main.js                  Electron 主进程：透明置顶窗、托盘、拖拽、AI IPC
 preload.js               受限的 IPC 桥
 ai-service.js            OpenAI 兼容调用、连接测试、API Key 加密存储

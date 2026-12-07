@@ -1,8 +1,8 @@
 node_modules/
+.runtime/
 dist/
 out/
 shots/test-profile/
 *.log
 .DS_Store
 Thumbs.db
-startup-debug.log
