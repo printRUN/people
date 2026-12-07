@@ -501,10 +501,15 @@ function registerIpc() {
     mainWindow.setIgnoreMouseEvents(false);
   });
 
-  ipcMain.on('drag:move', (_event, point) => {
+  ipcMain.on('drag:move', () => {
     if (!mainWindow || !dragSession) return;
-    const dx = point.x - dragSession.startCursor.x;
-    const dy = point.y - dragSession.startCursor.y;
+    // Use the main-process cursor position rather than renderer screenX/screenY.
+    // On a scaled Windows display, renderer CSS coordinates and Electron DIP
+    // bounds can be in different units, which makes the window drift by a
+    // constant offset while dragging.
+    const cursor = screen.getCursorScreenPoint();
+    const dx = cursor.x - dragSession.startCursor.x;
+    const dy = cursor.y - dragSession.startCursor.y;
     const next = clampWindowPosition(dragSession.startBounds.x + dx, dragSession.startBounds.y + dy);
     mainWindow.setPosition(next.x, next.y, false);
   });

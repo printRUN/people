@@ -1070,7 +1070,7 @@ class PetApp {
       if (this.drag.moved) {
         event.preventDefault();
         try {
-          this.api.dragMove(event.screenX, event.screenY);
+          this.api.dragMove();
         } catch {
           // ignore
         }
