@@ -1,6 +1,6 @@
 {
   "name": "anian-desktop-pet",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "阿念 —— 用你自己的 AI 捏出风格、有习惯、问题和小心思的桌面小人",
   "main": "main.js",
   "private": true,

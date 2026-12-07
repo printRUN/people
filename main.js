@@ -82,6 +82,7 @@ app.setAppUserModelId('com.anian.desktoppet');
 let mainWindow = null;
 let tray = null;
 let peekWindow = null;
+let peekDrag = null;
 let closingPeek = false;
 let isQuitting = false;
 let dragSession = null;
@@ -394,6 +395,7 @@ function startCursorWatch() {
 
 function closePeekWindow() {
   if (!peekWindow) return;
+  peekDrag = null;
   const win = peekWindow;
   peekWindow = null;
   closingPeek = true;
@@ -465,9 +467,33 @@ function showPeekWindow() {
 function showMainWindow() {
   if (!mainWindow) createWindow();
   if (!mainWindow) return;
+  const peekBounds =
+    peekWindow && !peekWindow.isDestroyed() ? peekWindow.getBounds() : null;
   closePeekWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
-  if (!isBoundsOnScreen(mainWindow.getBounds())) {
+  if (peekBounds) {
+    const size = getWindowDimensions();
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(peekBounds.x + peekBounds.width / 2),
+      y: Math.round(peekBounds.y + peekBounds.height / 2),
+    });
+    const area = display.workArea;
+    const x = Math.round(
+      Math.min(
+        Math.max(peekBounds.x + peekBounds.width / 2 - size.width / 2, area.x),
+        area.x + area.width - size.width,
+      ),
+    );
+    const y = Math.round(
+      Math.min(
+        Math.max(peekBounds.y + peekBounds.height / 2 - size.height / 2, area.y),
+        area.y + area.height - size.height,
+      ),
+    );
+    mainWindow.setBounds({ x, y, width: size.width, height: size.height }, false);
+    saveBounds();
+    startupLog(`show: window moved to peek position ${x},${y}`);
+  } else if (!isBoundsOnScreen(mainWindow.getBounds())) {
     startupLog('show: window was off-screen; moving to the default corner');
     mainWindow.setBounds(defaultBounds());
   }
@@ -832,6 +858,32 @@ function registerIpc() {
   ipcMain.on('app:hide', () => hideMainWindow());
   ipcMain.on('app:quit', () => requestQuit());
   ipcMain.on('peek:restore', () => showMainWindow());
+  ipcMain.on('peek:drag-start', () => {
+    if (!peekWindow || peekWindow.isDestroyed()) return;
+    peekDrag = {
+      startCursor: screen.getCursorScreenPoint(),
+      startBounds: peekWindow.getBounds(),
+    };
+  });
+  ipcMain.on('peek:drag-move', () => {
+    if (!peekWindow || peekWindow.isDestroyed() || !peekDrag) return;
+    const cursor = screen.getCursorScreenPoint();
+    const dx = cursor.x - peekDrag.startCursor.x;
+    const dy = cursor.y - peekDrag.startCursor.y;
+    const { width, height } = peekDrag.startBounds;
+    const display = screen.getDisplayNearestPoint(cursor);
+    const area = display.workArea;
+    const x = Math.round(
+      Math.min(Math.max(peekDrag.startBounds.x + dx, area.x), area.x + area.width - width),
+    );
+    const y = Math.round(
+      Math.min(Math.max(peekDrag.startBounds.y + dy, area.y), area.y + area.height - height),
+    );
+    peekWindow.setBounds({ x, y, width, height }, false);
+  });
+  ipcMain.on('peek:drag-end', () => {
+    peekDrag = null;
+  });
   ipcMain.on('shell:open', (_event, url) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
   });
