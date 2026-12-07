@@ -81,6 +81,8 @@ app.setAppUserModelId('com.anian.desktoppet');
 
 let mainWindow = null;
 let tray = null;
+let peekWindow = null;
+let closingPeek = false;
 let isQuitting = false;
 let dragSession = null;
 let alwaysOnTop = true;
@@ -390,9 +392,80 @@ function startCursorWatch() {
   }, 60);
 }
 
+function closePeekWindow() {
+  if (!peekWindow) return;
+  const win = peekWindow;
+  peekWindow = null;
+  closingPeek = true;
+  try {
+    if (!win.isDestroyed()) win.destroy();
+  } catch {
+    // ignore
+  } finally {
+    closingPeek = false;
+  }
+}
+
+function showPeekWindow() {
+  if (peekWindow || !mainWindow || mainWindow.isDestroyed()) return;
+  const bounds = mainWindow.getBounds();
+  const display = screen.getDisplayNearestPoint({
+    x: Math.round(bounds.x + bounds.width / 2),
+    y: Math.round(bounds.y + bounds.height / 2),
+  });
+  const area = display.workArea;
+  const width = 76;
+  const height = 76;
+  const x = Math.round(
+    Math.min(
+      Math.max(bounds.x + bounds.width - width - 4, area.x),
+      area.x + area.width - width,
+    ),
+  );
+  const y = Math.round(
+    Math.min(
+      Math.max(bounds.y + bounds.height - height - 4, area.y),
+      area.y + area.height - height,
+    ),
+  );
+  peekWindow = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'peek-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  peekWindow.setAlwaysOnTop(true, 'floating');
+  peekWindow.setMenuBarVisibility(false);
+  peekWindow.once('ready-to-show', () => {
+    if (peekWindow && !peekWindow.isDestroyed()) peekWindow.showInactive();
+  });
+  peekWindow.on('closed', () => {
+    peekWindow = null;
+    if (!closingPeek && !isQuitting && mainWindow && !mainWindow.isVisible()) {
+      showMainWindow();
+    }
+  });
+  peekWindow.loadFile(path.join(__dirname, 'renderer', 'peek.html'));
+  startupLog(`peek window shown at ${x},${y}`);
+}
+
 function showMainWindow() {
   if (!mainWindow) createWindow();
   if (!mainWindow) return;
+  closePeekWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
   if (!isBoundsOnScreen(mainWindow.getBounds())) {
     startupLog('show: window was off-screen; moving to the default corner');
@@ -407,6 +480,7 @@ function showMainWindow() {
 function hideMainWindow() {
   if (!mainWindow) return;
   mainWindow.hide();
+  showPeekWindow();
 }
 
 function requestQuit() {
@@ -756,6 +830,7 @@ function registerIpc() {
 
   ipcMain.on('app:hide', () => hideMainWindow());
   ipcMain.on('app:quit', () => requestQuit());
+  ipcMain.on('peek:restore', () => showMainWindow());
   ipcMain.on('shell:open', (_event, url) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
   });
@@ -818,6 +893,7 @@ if (!isDemo && !app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    closePeekWindow();
     saveBounds();
   });
 

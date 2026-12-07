@@ -2076,6 +2076,7 @@ class PetApp {
 
   async startQuietMoment(fromChat = false) {
     if (this.staticMode || this.onboardingActive || this.quietActive) return;
+    if (this.quickChatOpen) this.closeQuickChat();
     if (this.ui.isOverlayOpen) {
       this.closeOverlay();
       await wait(280);
