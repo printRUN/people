@@ -184,6 +184,13 @@ function createWindow() {
 
   mainWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
   mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  mainWindow.setResizable(false);
+  mainWindow.setMinimumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+  mainWindow.setMaximumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+
+  mainWindow.on('resize', () => {
+    startupLog(`window resized bounds=${JSON.stringify(mainWindow?.getBounds())}`);
+  });
 
   const query = new URLSearchParams();
   if (isDemo) query.set('demo', '1');
@@ -503,10 +510,27 @@ function registerIpc() {
 
   ipcMain.on('drag:start', () => {
     if (!mainWindow) return;
+    // Some Windows/Electron combinations can resize a frameless transparent
+    // window while it is being moved programmatically. Lock the size back to
+    // the fixed pet dimensions before recording the starting rectangle.
+    const bounds = mainWindow.getBounds();
+    if (bounds.width > WINDOW_WIDTH + 4 || bounds.height > WINDOW_HEIGHT + 4) {
+      startupLog(`drag:start repaired size ${bounds.width}x${bounds.height}`);
+      mainWindow.setBounds(
+        {
+          x: bounds.x,
+          y: bounds.y,
+          width: WINDOW_WIDTH,
+          height: WINDOW_HEIGHT,
+        },
+        false,
+      );
+    }
     dragSession = {
       startCursor: screen.getCursorScreenPoint(),
       startBounds: mainWindow.getBounds(),
     };
+    startupLog(`drag:start bounds=${JSON.stringify(dragSession.startBounds)}`);
     mainWindow.setIgnoreMouseEvents(false);
   });
 
@@ -520,12 +544,35 @@ function registerIpc() {
     const dx = cursor.x - dragSession.startCursor.x;
     const dy = cursor.y - dragSession.startCursor.y;
     const next = clampWindowPosition(dragSession.startBounds.x + dx, dragSession.startBounds.y + dy);
-    mainWindow.setPosition(next.x, next.y, false);
+    mainWindow.setBounds(
+      {
+        x: next.x,
+        y: next.y,
+        width: WINDOW_WIDTH,
+        height: WINDOW_HEIGHT,
+      },
+      false,
+    );
   });
 
   ipcMain.on('drag:end', () => {
+    if (!mainWindow) return;
+    const bounds = mainWindow.getBounds();
+    if (bounds.width > WINDOW_WIDTH + 4 || bounds.height > WINDOW_HEIGHT + 4) {
+      startupLog(`drag:end repaired size ${bounds.width}x${bounds.height}`);
+      mainWindow.setBounds(
+        {
+          x: bounds.x,
+          y: bounds.y,
+          width: WINDOW_WIDTH,
+          height: WINDOW_HEIGHT,
+        },
+        false,
+      );
+    }
     dragSession = null;
     saveBounds();
+    startupLog(`drag:end bounds=${JSON.stringify(mainWindow.getBounds())}`);
   });
 
   ipcMain.on('context-menu:show', () => showPetMenu());
