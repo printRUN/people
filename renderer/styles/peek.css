@@ -27,9 +27,7 @@ button {
   inset: 3px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
+  align-items: stretch;
   overflow: hidden;
   border: 1px solid rgba(91, 70, 51, 0.16);
   border-radius: 50% 50% 44% 44%;
@@ -38,30 +36,27 @@ button {
     0 10px 24px rgba(65, 48, 34, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.8);
   color: #6a5543;
+}
+
+.peek-drag {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
   cursor: grab;
   touch-action: none;
-  transition: transform 0.18s ease, background 0.18s ease;
 }
 
-.peek.is-dragging {
+.peek-drag.is-dragging {
   cursor: grabbing;
-  transform: scale(1.04);
-}
-
-.peek:hover {
-  background: #fffaf0;
-  transform: translateY(-2px);
-}
-
-.peek:focus-visible {
-  outline: 2px solid rgba(188, 98, 72, 0.7);
-  outline-offset: 1px;
 }
 
 .peek-halo {
   position: absolute;
-  top: 9px;
-  right: 17px;
+  top: 10px;
+  right: 18px;
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -74,15 +69,28 @@ button {
   font-size: 25px;
   line-height: 1;
   color: #8f5d45;
+  pointer-events: none;
 }
 
-.peek-hint {
+.peek-return {
+  flex: 0 0 auto;
+  height: 17px;
+  margin: 0 12px 4px;
+  border-radius: 999px;
+  background: rgba(211, 164, 85, 0.12);
+  color: #8f6b4d;
   font-family: "Microsoft YaHei UI", "PingFang SC", sans-serif;
-  font-size: 8px;
+  font-size: 7.5px;
   letter-spacing: 0.12em;
-  color: #9b8874;
+  transition: background 0.16s ease, color 0.16s ease;
 }
 
-.peek:hover .peek-hint {
+.peek-return:hover {
+  background: rgba(188, 98, 72, 0.14);
   color: #8f5d45;
+}
+
+.peek-return:focus-visible {
+  outline: 1px solid rgba(188, 98, 72, 0.7);
+  outline-offset: 1px;
 }

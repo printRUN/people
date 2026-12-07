@@ -451,8 +451,30 @@ function showPeekWindow() {
   });
   peekWindow.setAlwaysOnTop(true, 'floating');
   peekWindow.setMenuBarVisibility(false);
+  const clampPeekToDisplay = () => {
+    if (!peekWindow || peekWindow.isDestroyed()) return;
+    const current = peekWindow.getBounds();
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(current.x + current.width / 2),
+      y: Math.round(current.y + current.height / 2),
+    });
+    const area = display.workArea;
+    const x = Math.round(
+      Math.min(Math.max(current.x, area.x), area.x + area.width - current.width),
+    );
+    const y = Math.round(
+      Math.min(Math.max(current.y, area.y), area.y + area.height - current.height),
+    );
+    if (x !== current.x || y !== current.y) {
+      peekWindow.setBounds({ x, y, width: current.width, height: current.height }, false);
+    }
+  };
+  peekWindow.on('move', clampPeekToDisplay);
   peekWindow.once('ready-to-show', () => {
-    if (peekWindow && !peekWindow.isDestroyed()) peekWindow.showInactive();
+    if (peekWindow && !peekWindow.isDestroyed()) {
+      clampPeekToDisplay();
+      peekWindow.showInactive();
+    }
   });
   peekWindow.on('closed', () => {
     peekWindow = null;
@@ -858,28 +880,50 @@ function registerIpc() {
   ipcMain.on('app:hide', () => hideMainWindow());
   ipcMain.on('app:quit', () => requestQuit());
   ipcMain.on('peek:restore', () => showMainWindow());
-  ipcMain.on('peek:drag-start', () => {
+  ipcMain.on('peek:drag-start', (_event, point) => {
     if (!peekWindow || peekWindow.isDestroyed()) return;
+    const x = Number(point?.x);
+    const y = Number(point?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     peekDrag = {
-      startCursor: screen.getCursorScreenPoint(),
+      startScreen: { x, y },
       startBounds: peekWindow.getBounds(),
     };
   });
-  ipcMain.on('peek:drag-move', () => {
+  ipcMain.on('peek:drag-move', (_event, point) => {
     if (!peekWindow || peekWindow.isDestroyed() || !peekDrag) return;
-    const cursor = screen.getCursorScreenPoint();
-    const dx = cursor.x - peekDrag.startCursor.x;
-    const dy = cursor.y - peekDrag.startCursor.y;
-    const { width, height } = peekDrag.startBounds;
-    const display = screen.getDisplayNearestPoint(cursor);
+    const x = Number(point?.x);
+    const y = Number(point?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const { startScreen, startBounds } = peekDrag;
+    const targetX = startBounds.x + (x - startScreen.x);
+    const targetY = startBounds.y + (y - startScreen.y);
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(targetX + startBounds.width / 2),
+      y: Math.round(targetY + startBounds.height / 2),
+    });
     const area = display.workArea;
-    const x = Math.round(
-      Math.min(Math.max(peekDrag.startBounds.x + dx, area.x), area.x + area.width - width),
+    const nextX = Math.round(
+      Math.min(
+        Math.max(targetX, area.x),
+        area.x + area.width - startBounds.width,
+      ),
     );
-    const y = Math.round(
-      Math.min(Math.max(peekDrag.startBounds.y + dy, area.y), area.y + area.height - height),
+    const nextY = Math.round(
+      Math.min(
+        Math.max(targetY, area.y),
+        area.y + area.height - startBounds.height,
+      ),
     );
-    peekWindow.setBounds({ x, y, width, height }, false);
+    peekWindow.setBounds(
+      {
+        x: nextX,
+        y: nextY,
+        width: startBounds.width,
+        height: startBounds.height,
+      },
+      false,
+    );
   });
   ipcMain.on('peek:drag-end', () => {
     peekDrag = null;

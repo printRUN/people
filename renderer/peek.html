@@ -11,11 +11,13 @@
     <link rel="stylesheet" href="./styles/peek.css" />
   </head>
   <body>
-    <button id="peek-restore" class="peek" type="button" aria-label="叫阿念回来">
-      <span class="peek-halo" aria-hidden="true"></span>
-      <span class="peek-face" aria-hidden="true">念</span>
-      <span class="peek-hint">回来</span>
-    </button>
+    <div class="peek">
+      <div class="peek-drag" aria-hidden="true">
+        <span class="peek-halo" aria-hidden="true"></span>
+        <span class="peek-face" aria-hidden="true">念</span>
+      </div>
+      <button id="peek-restore" class="peek-return" type="button" aria-label="叫阿念回来">回来</button>
+    </div>
     <script src="./js/peek.js"></script>
   </body>
 </html>

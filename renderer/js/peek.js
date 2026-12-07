@@ -1,47 +1,50 @@
-const button = document.getElementById('peek-restore');
+const dragArea = document.querySelector('.peek-drag');
+const returnButton = document.getElementById('peek-restore');
 let drag = null;
+
+function removeDragListeners() {
+  document.removeEventListener('pointermove', onPointerMove);
+  document.removeEventListener('pointerup', finishDrag);
+  document.removeEventListener('pointercancel', cancelDrag);
+}
 
 function finishDrag(event) {
   if (!drag) return;
   const wasMoved = drag.moved;
   const pointerId = event?.pointerId ?? drag.pointerId;
   drag = null;
-  document.removeEventListener('pointermove', onPointerMove);
-  document.removeEventListener('pointerup', finishDrag);
-  document.removeEventListener('pointercancel', cancelDrag);
+  removeDragListeners();
   try {
-    button.releasePointerCapture(pointerId);
+    dragArea.releasePointerCapture(pointerId);
   } catch {
     // ignore
   }
   window.peekAPI?.dragEnd();
-  button.classList.remove('is-dragging');
+  dragArea.classList.remove('is-dragging');
   if (!wasMoved) window.peekAPI?.restore();
 }
 
 function cancelDrag() {
   if (!drag) return;
   drag = null;
-  document.removeEventListener('pointermove', onPointerMove);
-  document.removeEventListener('pointerup', finishDrag);
-  document.removeEventListener('pointercancel', cancelDrag);
+  removeDragListeners();
   window.peekAPI?.dragEnd();
-  button.classList.remove('is-dragging');
+  dragArea.classList.remove('is-dragging');
 }
 
 function onPointerMove(event) {
   if (!drag || event.pointerId !== drag.pointerId) return;
   if (!drag.moved && Math.hypot(event.screenX - drag.startX, event.screenY - drag.startY) > 3) {
     drag.moved = true;
-    button.classList.add('is-dragging');
+    dragArea.classList.add('is-dragging');
   }
   if (drag.moved) {
     event.preventDefault();
-    window.peekAPI?.dragMove();
+    window.peekAPI?.dragMove({ x: event.screenX, y: event.screenY });
   }
 }
 
-button?.addEventListener('pointerdown', (event) => {
+dragArea?.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   event.preventDefault();
   drag = {
@@ -51,18 +54,16 @@ button?.addEventListener('pointerdown', (event) => {
     moved: false,
   };
   try {
-    button.setPointerCapture(event.pointerId);
+    dragArea.setPointerCapture(event.pointerId);
   } catch {
     // ignore
   }
-  window.peekAPI?.dragStart();
+  window.peekAPI?.dragStart({ x: event.screenX, y: event.screenY });
   document.addEventListener('pointermove', onPointerMove);
   document.addEventListener('pointerup', finishDrag);
   document.addEventListener('pointercancel', cancelDrag);
 });
 
-button?.addEventListener('click', (event) => {
-  // Pointer clicks are handled on pointerup so a drag can win. Keyboard
-  // activation has detail 0 and should still bring the pet back.
-  if (event.detail === 0) window.peekAPI?.restore();
+returnButton?.addEventListener('click', () => {
+  window.peekAPI?.restore();
 });
