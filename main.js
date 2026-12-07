@@ -73,6 +73,8 @@ let isQuitting = false;
 let dragSession = null;
 let alwaysOnTop = true;
 let setupMode = false;
+let cursorWatchTimer = null;
+let clickThroughActive = null;
 let petName = '阿念';
 
 function getBoundsFile() {
@@ -151,6 +153,7 @@ function clampWindowPosition(x, y) {
 }
 
 function createWindow() {
+  clickThroughActive = null;
   const bounds = isDemo ? defaultBounds() : getInitialBounds();
   mainWindow = new BrowserWindow({
     ...bounds,
@@ -189,7 +192,11 @@ function createWindow() {
   mainWindow.setMaximumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
 
   mainWindow.on('resize', () => {
-    startupLog(`window resized bounds=${JSON.stringify(mainWindow?.getBounds())}`);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const bounds = mainWindow.getBounds();
+    if (bounds.width > WINDOW_WIDTH + 4 || bounds.height > WINDOW_HEIGHT + 4) {
+      startupLog(`window unexpectedly resized bounds=${JSON.stringify(bounds)}`);
+    }
   });
 
   const query = new URLSearchParams();
@@ -302,11 +309,41 @@ function createWindow() {
 
 function makeWindowClickThrough(ignore) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (clickThroughActive === ignore) return;
+  clickThroughActive = ignore;
+  startupLog(`click-through=${ignore}`);
   if (ignore) {
     mainWindow.setIgnoreMouseEvents(true, { forward: true });
   } else {
     mainWindow.setIgnoreMouseEvents(false);
   }
+}
+
+function startCursorWatch() {
+  if (cursorWatchTimer || isDemo) return;
+  let lastInside = null;
+  // Forwarded mousemove events are not reliable for a transparent, inactive
+  // window on every Windows/Electron combination. Poll the cursor and make the
+  // window interactive as soon as it enters the pet window, so the user can
+  // always grab the character and click the pet controls.
+  cursorWatchTimer = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
+    if (setupMode || dragSession) return;
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = mainWindow.getBounds();
+    const inside =
+      cursor.x >= bounds.x &&
+      cursor.x < bounds.x + bounds.width &&
+      cursor.y >= bounds.y &&
+      cursor.y < bounds.y + bounds.height;
+    if (inside !== lastInside) {
+      lastInside = inside;
+      startupLog(
+        `cursor inside=${inside} cursor=${cursor.x},${cursor.y} bounds=${JSON.stringify(bounds)}`,
+      );
+    }
+    makeWindowClickThrough(!inside);
+  }, 60);
 }
 
 function showMainWindow() {
@@ -678,6 +715,7 @@ if (!isDemo && !app.requestSingleInstanceLock()) {
       startupLog('window created');
       createTray();
       startupLog('tray created');
+      startCursorWatch();
 
       if (!screenshotPath) {
         globalShortcut.register('CommandOrControl+Alt+A', () => {
