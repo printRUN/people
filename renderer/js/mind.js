@@ -223,6 +223,7 @@ function freshDefaults(now) {
       thoughtsAloud: true,
       alwaysOnTop: true,
       launchAtLogin: false,
+      petScale: 1,
       quietUntil: 0,
     },
     pendingHabitId: null,
@@ -413,6 +414,7 @@ function normalizeState(raw, now) {
   }
   if (!merged.createdAt) merged.createdAt = iso(now);
   if (!merged.dayStats.date) merged.dayStats.date = dateKey(now);
+  merged.settings.petScale = clamp(Number(merged.settings.petScale) || 1, 0.8, 1.5);
 
   return merged;
 }
@@ -1946,6 +1948,9 @@ export class Mind {
     if (!patch || typeof patch !== 'object') return;
     for (const key of ['sound', 'thoughtsAloud', 'alwaysOnTop', 'launchAtLogin']) {
       if (key in patch) this.state.settings[key] = Boolean(patch[key]);
+    }
+    if ('petScale' in patch) {
+      this.state.settings.petScale = clamp(Number(patch.petScale) || 1, 0.8, 1.5);
     }
     if (this.state.settings.thoughtsAloud) {
       this.state.settings.quietUntil = 0;

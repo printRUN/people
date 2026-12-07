@@ -340,6 +340,13 @@ function settingsMarkup(
   const todayCalls = Math.max(0, Number(usage.todayCalls) || 0);
   const totalTokens = Math.max(0, Number(usage.totalTokens) || 0);
   const totalCalls = Math.max(0, Number(usage.totalCalls) || 0);
+  const petScale = Math.min(1.5, Math.max(0.8, Number(settings.petScale) || 1));
+  const scaleOptions = [
+    { value: 0.8, label: '小' },
+    { value: 1, label: '标准' },
+    { value: 1.2, label: '大' },
+    { value: 1.4, label: '特大' },
+  ];
   const usageMarkup = todayTokens
     ? `<div class="ai-usage">
         <span>今天吃了 <strong>${formatTokenCount(todayTokens)}</strong> 粒米 · ${todayCalls} 顿</span>
@@ -424,6 +431,21 @@ function settingsMarkup(
         </label>`,
         )
         .join('')}
+      <div class="pet-scale-row">
+        <span class="setting-copy">
+          <span class="setting-name">它的大小</span>
+          <span class="setting-desc">窗口会跟着一起缩放，抓它还是原来的位置。</span>
+        </span>
+        <span class="pet-scale-options">
+          ${scaleOptions
+            .map(
+              (option) => `
+            <button class="pet-scale-option ${Math.abs(option.value - petScale) < 0.01 ? 'is-active' : ''}"
+              type="button" data-pet-scale="${option.value}">${option.label}</button>`,
+            )
+            .join('')}
+        </span>
+      </div>
       <div class="settings-footer">
         <span class="settings-version">${escapeHtml(petName)} · v1.3 · 住在桌角</span>
         <span class="settings-footer-actions">
@@ -875,6 +897,11 @@ export class UI {
       const close = event.target.closest('[data-panel-action="close"]');
       if (close) {
         this.emit({ type: 'overlay-close' });
+        return;
+      }
+      const scaleButton = event.target.closest('[data-pet-scale]');
+      if (scaleButton) {
+        this.emit({ type: 'pet-scale-change', value: Number(scaleButton.dataset.petScale) });
         return;
       }
       const toggleAnswer = event.target.closest('[data-panel-action="answer-question"]');

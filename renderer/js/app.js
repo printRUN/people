@@ -21,6 +21,7 @@ const api = nativeApi || {
   isElectron: false,
   setIgnoreMouse: () => {},
   setSetupMode: () => {},
+  setPetScale: () => {},
   dragStart: () => {},
   dragMove: () => {},
   dragEnd: () => {},
@@ -500,6 +501,11 @@ class PetApp {
     try {
       const result = this.api.setAlwaysOnTop?.(Boolean(settings.alwaysOnTop));
       if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch {
+      // ignore
+    }
+    try {
+      this.api.setPetScale?.(settings.petScale || 1);
     } catch {
       // ignore
     }
@@ -1313,6 +1319,9 @@ class PetApp {
       case 'setting-change':
         this.changeSetting(event.key, event.value);
         break;
+      case 'pet-scale-change':
+        this.changePetScale(event.value);
+        break;
       case 'panel-reset':
         this.handleReset();
         break;
@@ -1882,6 +1891,20 @@ class PetApp {
     }
     this.scheduleSave(0);
     this.refreshSnapshot();
+  }
+ 
+  changePetScale(value) {
+    const scale = Math.min(1.5, Math.max(0.8, Number(value) || 1));
+    this.mind.setSettings({ petScale: scale });
+    try {
+      this.api.setPetScale?.(scale);
+    } catch {
+      // ignore
+    }
+    this.scheduleSave(0);
+    this.refreshSnapshot();
+    this.ui.refreshMind(this.snapshot);
+    this.ui.showPanelToast(`好，我变成 ${Math.round(scale * 100)}% 的大小了。`);
   }
 
   handleReset() {

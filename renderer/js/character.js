@@ -360,6 +360,7 @@ const CHARACTER_SVG = `
   </g>
 
   <g id="hit-zones">
+    <rect class="pet-hit" x="112" y="34" width="156" height="292" rx="46" fill="transparent" pointer-events="all" data-hit="pet"/>
     <ellipse class="pet-hit" cx="190" cy="118" rx="74" ry="92" fill="transparent" pointer-events="all" data-hit="pet"/>
     <rect class="pet-hit" x="128" y="168" width="124" height="98" rx="42" fill="transparent" pointer-events="all" data-hit="pet"/>
     <rect class="pet-hit" x="112" y="248" width="170" height="74" rx="30" fill="transparent" pointer-events="all" data-hit="pet"/>

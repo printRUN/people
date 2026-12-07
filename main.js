@@ -19,6 +19,18 @@ const aiService = require('./ai-service');
 
 const WINDOW_WIDTH = 380;
 const WINDOW_HEIGHT = 560;
+const MIN_PET_SCALE = 0.8;
+const MAX_PET_SCALE = 1.5;
+let petScale = 1;
+
+function getWindowDimensions(scale = petScale) {
+  const safeScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, Number(scale) || 1));
+  return {
+    width: Math.round(WINDOW_WIDTH * safeScale),
+    height: Math.round(WINDOW_HEIGHT * safeScale),
+    scale: safeScale,
+  };
+}
 const STARTUP_LOG_FILE = path.join(process.env.APPDATA || __dirname, 'Anian', 'startup.log');
 
 function startupLog(message) {
@@ -99,12 +111,44 @@ function readSavedBounds() {
 
 function defaultBounds() {
   const area = screen.getPrimaryDisplay().workArea;
+  const size = getWindowDimensions();
   return {
-    x: Math.round(area.x + area.width - WINDOW_WIDTH - 24),
-    y: Math.round(area.y + area.height - WINDOW_HEIGHT - 10),
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
+    x: Math.round(area.x + area.width - size.width - 24),
+    y: Math.round(area.y + area.height - size.height - 10),
+    width: size.width,
+    height: size.height,
   };
+}
+
+function applyPetScale(value) {
+  const size = getWindowDimensions(value);
+  petScale = size.scale;
+  if (!mainWindow || mainWindow.isDestroyed()) return petScale;
+  const old = mainWindow.getBounds();
+  const right = old.x + old.width;
+  const bottom = old.y + old.height;
+  const display = screen.getDisplayNearestPoint({
+    x: Math.round(old.x + old.width / 2),
+    y: Math.round(old.y + old.height / 2),
+  });
+  const area = display.workArea;
+  const x = Math.round(
+    Math.min(Math.max(right - size.width, area.x), area.x + area.width - size.width),
+  );
+  const y = Math.round(
+    Math.min(Math.max(bottom - size.height, area.y), area.y + area.height - size.height),
+  );
+  try {
+    mainWindow.webContents.setZoomFactor(size.scale);
+  } catch {
+    // Zoom is cosmetic; keep the window usable if the renderer is not ready.
+  }
+  mainWindow.setMinimumSize(size.width, size.height);
+  mainWindow.setMaximumSize(size.width, size.height);
+  mainWindow.setBounds({ x, y, width: size.width, height: size.height }, false);
+  saveBounds();
+  startupLog(`pet scale=${size.scale} bounds=${x},${y} ${size.width}x${size.height}`);
+  return size.scale;
 }
 
 function isBoundsOnScreen(bounds) {
@@ -118,12 +162,13 @@ function isBoundsOnScreen(bounds) {
 
 function getInitialBounds() {
   const saved = readSavedBounds();
+  const size = getWindowDimensions();
   if (saved && isBoundsOnScreen(saved)) {
     return {
       x: Math.round(saved.x),
       y: Math.round(saved.y),
-      width: WINDOW_WIDTH,
-      height: WINDOW_HEIGHT,
+      width: size.width,
+      height: size.height,
     };
   }
   return defaultBounds();
@@ -155,10 +200,11 @@ function clampWindowPosition(x, y) {
 function createWindow() {
   clickThroughActive = null;
   const bounds = isDemo ? defaultBounds() : getInitialBounds();
+  const size = getWindowDimensions();
   mainWindow = new BrowserWindow({
     ...bounds,
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
+    width: size.width,
+    height: size.height,
     transparent: true,
     backgroundColor: '#00000000',
     frame: false,
@@ -188,13 +234,14 @@ function createWindow() {
   mainWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
   mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   mainWindow.setResizable(false);
-  mainWindow.setMinimumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
-  mainWindow.setMaximumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+  mainWindow.setMinimumSize(size.width, size.height);
+  mainWindow.setMaximumSize(size.width, size.height);
 
   mainWindow.on('resize', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const bounds = mainWindow.getBounds();
-    if (bounds.width > WINDOW_WIDTH + 4 || bounds.height > WINDOW_HEIGHT + 4) {
+    const expected = getWindowDimensions();
+    if (bounds.width > expected.width + 4 || bounds.height > expected.height + 4) {
       startupLog(`window unexpectedly resized bounds=${JSON.stringify(bounds)}`);
     }
   });
@@ -560,20 +607,25 @@ function registerIpc() {
     makeWindowClickThrough(!setupMode);
   });
 
+  ipcMain.on('pet:scale', (_event, value) => {
+    applyPetScale(value);
+  });
+
   ipcMain.on('drag:start', () => {
     if (!mainWindow) return;
     // Some Windows/Electron combinations can resize a frameless transparent
     // window while it is being moved programmatically. Lock the size back to
     // the fixed pet dimensions before recording the starting rectangle.
     const bounds = mainWindow.getBounds();
-    if (bounds.width > WINDOW_WIDTH + 4 || bounds.height > WINDOW_HEIGHT + 4) {
+    const expected = getWindowDimensions();
+    if (bounds.width > expected.width + 4 || bounds.height > expected.height + 4) {
       startupLog(`drag:start repaired size ${bounds.width}x${bounds.height}`);
       mainWindow.setBounds(
         {
           x: bounds.x,
           y: bounds.y,
-          width: WINDOW_WIDTH,
-          height: WINDOW_HEIGHT,
+          width: expected.width,
+          height: expected.height,
         },
         false,
       );
@@ -596,12 +648,13 @@ function registerIpc() {
     const dx = cursor.x - dragSession.startCursor.x;
     const dy = cursor.y - dragSession.startCursor.y;
     const next = clampWindowPosition(dragSession.startBounds.x + dx, dragSession.startBounds.y + dy);
+    const expected = getWindowDimensions();
     mainWindow.setBounds(
       {
         x: next.x,
         y: next.y,
-        width: WINDOW_WIDTH,
-        height: WINDOW_HEIGHT,
+        width: expected.width,
+        height: expected.height,
       },
       false,
     );
@@ -610,14 +663,15 @@ function registerIpc() {
   ipcMain.on('drag:end', () => {
     if (!mainWindow) return;
     const bounds = mainWindow.getBounds();
-    if (bounds.width > WINDOW_WIDTH + 4 || bounds.height > WINDOW_HEIGHT + 4) {
+    const expected = getWindowDimensions();
+    if (bounds.width > expected.width + 4 || bounds.height > expected.height + 4) {
       startupLog(`drag:end repaired size ${bounds.width}x${bounds.height}`);
       mainWindow.setBounds(
         {
           x: bounds.x,
           y: bounds.y,
-          width: WINDOW_WIDTH,
-          height: WINDOW_HEIGHT,
+          width: expected.width,
+          height: expected.height,
         },
         false,
       );
