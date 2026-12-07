@@ -1,5 +1,6 @@
 import { QUESTIONS, SELF_FACTS } from './content.js';
 import { buildIntention, createInitialState, dateKey } from './mind.js';
+import { createSpeechStyle, learnSpeechStyle } from './speech-style.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -254,6 +255,13 @@ export function createDemoState(now = new Date()) {
       at: isoAgo(now, 5),
     },
   ];
+  let demoSpeechStyle = createSpeechStyle();
+  for (const message of state.conversation) {
+    if (message.role === 'user') {
+      demoSpeechStyle = learnSpeechStyle(demoSpeechStyle, message.text, now);
+    }
+  }
+  state.chatStyle = demoSpeechStyle;
 
   state.dayStats = {
     date: today,

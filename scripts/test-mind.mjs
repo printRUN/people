@@ -7,6 +7,11 @@ import {
   normalizeStyle,
   normalizeUsage,
 } from '../renderer/js/style-lab.js';
+import {
+  describeSpeechStyle,
+  learnSpeechStyle,
+  shapeReplyForStyle,
+} from '../renderer/js/speech-style.js';
 
 const t0 = new Date('2026-12-04T10:00:00+08:00');
 const state = createInitialState(t0);
@@ -181,5 +186,41 @@ assert.ok(
     (event) => event.type === 'habit' && event.habit?.id === reminder.habit.id,
   ),
 );
+
+// Speech style is learned from actual messages, then used to shape replies
+// without replacing the pet's own voice.
+let speechStyle = learnSpeechStyle(null, '嗯。', t0);
+for (let i = 0; i < 6; i += 1) {
+  speechStyle = learnSpeechStyle(speechStyle, '好。', t0);
+}
+assert.ok(speechStyle.samples >= 7);
+assert.ok(speechStyle.shortRatio > 0.8);
+assert.equal(shapeReplyForStyle('第一句。\n第二句。', speechStyle), '第一句。');
+assert.ok(describeSpeechStyle(speechStyle).includes('短'));
+
+let ellipsisStyle = learnSpeechStyle(null, '我想想……', t0);
+for (let i = 0; i < 4; i += 1) {
+  ellipsisStyle = learnSpeechStyle(ellipsisStyle, '再说吧……', t0);
+}
+assert.match(shapeReplyForStyle('我在。', ellipsisStyle), /……$/);
+
+const chatMind = new Mind(createInitialState(t0), t0);
+chatMind.state.flags.onboarded = true;
+const firstReply = chatMind.handleUserInput('嗯。', t0);
+assert.ok(firstReply.speak);
+assert.ok(chatMind.getSnapshot(t0).conversation.length >= 2);
+assert.equal(chatMind.getSnapshot(t0).chatStyle.samples, 1);
+assert.ok(chatMind.getSnapshot(t0).speechStyleSummary);
+assert.ok(chatMind.getStateForTest().conversation.some((message) => message.role === 'user'));
+
+const oldChatState = createInitialState(t0);
+oldChatState.flags.onboarded = true;
+oldChatState.conversation = [
+  { role: 'user', text: '嗯。', at: t0.toISOString() },
+  { role: 'pet', text: '我在。', at: t0.toISOString() },
+  { role: 'user', text: '好。', at: t0.toISOString() },
+];
+const oldChatMind = new Mind(oldChatState, t0);
+assert.equal(oldChatMind.getSnapshot(t0).chatStyle.samples, 2);
 
 console.log('mind tests passed');

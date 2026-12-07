@@ -1024,3 +1024,145 @@ button:disabled {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── quick conversation input ─────────────────────────────── */
+.quick-chat {
+  position: absolute;
+  z-index: 32;
+  left: 20px;
+  right: 20px;
+  bottom: 16px;
+  padding: 6px 7px 5px;
+  border: 1px solid rgba(85, 65, 46, 0.14);
+  border-radius: 17px;
+  background: rgba(255, 249, 238, 0.96);
+  box-shadow:
+    0 16px 34px rgba(65, 48, 34, 0.2),
+    0 2px 6px rgba(65, 48, 34, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(12px) saturate(1.08);
+  animation: quickChatIn 0.26s var(--ease-out);
+}
+
+.quick-chat-inner {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 37px;
+  padding-left: 8px;
+}
+
+.quick-chat-mark {
+  flex: 0 0 auto;
+  color: var(--rust);
+  font-family: Georgia, serif;
+  font-size: 20px;
+  line-height: 1;
+  transform: translateY(3px);
+}
+
+.quick-chat-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.quick-chat-input::placeholder {
+  color: var(--ink-faint);
+}
+
+.quick-chat-input:focus {
+  outline: 0;
+}
+
+.quick-chat-send,
+.quick-chat-close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  color: var(--rust-deep);
+  transition: background 0.16s ease, color 0.16s ease, opacity 0.16s ease;
+}
+
+.quick-chat-send {
+  background: rgba(188, 98, 72, 0.11);
+}
+
+.quick-chat-send:hover {
+  background: rgba(188, 98, 72, 0.2);
+}
+
+.quick-chat-send:disabled {
+  opacity: 0.4;
+}
+
+.quick-chat-close {
+  width: 24px;
+  height: 24px;
+  color: var(--ink-faint);
+}
+
+.quick-chat-close:hover {
+  background: rgba(85, 65, 46, 0.08);
+  color: var(--ink-soft);
+}
+
+.quick-chat-send svg,
+.quick-chat-close svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.quick-chat-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+.quick-chat-status {
+  margin: 1px 12px 3px 31px;
+  color: var(--ink-faint);
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+}
+
+.quick-chat-status::before {
+  content: "·";
+  margin-right: 4px;
+  color: var(--gold);
+}
+
+.app.has-quick-chat .dock {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.app.has-quick-chat .desktop-hint {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+@keyframes quickChatIn {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

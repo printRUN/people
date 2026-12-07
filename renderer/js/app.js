@@ -62,6 +62,7 @@ class PetApp {
     this._setupResume = null;
 
     this.overlayOpen = false;
+    this.quickChatOpen = false;
     this.windowVisible = true;
     this.onboardingActive = false;
     this.onboardingBusy = false;
@@ -1037,6 +1038,10 @@ class PetApp {
   onKeyDown(event) {
     if (this.setupActive) return;
     if (event.key !== 'Escape') return;
+    if (this.quickChatOpen) {
+      this.closeQuickChat();
+      return;
+    }
     if (this.ui?.isOverlayOpen) {
       this.closeOverlay();
       return;
@@ -1307,6 +1312,12 @@ class PetApp {
       case 'chat-send':
         this.sendChat(event.value);
         break;
+      case 'quick-chat-send':
+        this.handleQuickChatSend(event.value);
+        break;
+      case 'quick-chat-close':
+        this.closeQuickChat();
+        break;
       case 'chat-quick-action':
         this.handleChatQuickAction(event.action);
         break;
@@ -1373,8 +1384,7 @@ class PetApp {
 
     if (chip.action === 'send') {
       const value = chip.value || chip.label;
-      if (this.ui.overlayType === 'chat') this.sendChat(value);
-      else this.respondInBubble(value);
+      this.respondInBubble(value);
       return;
     }
     if (chip.action === 'answer-inline') {
@@ -1515,6 +1525,7 @@ class PetApp {
       this.ui.showToast('等我把自己介绍完，好不好？');
       return;
     }
+    if (this.quickChatOpen) this.closeQuickChat(false);
     if (this.quietActive) this.stopQuietMoment(false, { silent: true });
     this.refreshSnapshot();
     this.ui.openMind(this.snapshot, tab);
@@ -1523,19 +1534,52 @@ class PetApp {
 
   openChat() {
     if (this.staticMode || this.setupActive) return;
-    if (this.onboardingActive) this.dismissOnboarding();
-    if (this.quietActive) this.stopQuietMoment(false, { silent: true });
-    this.refreshSnapshot();
-    const suggestions = [
-      { label: '你在想什么？' },
-      { label: '今天有点累' },
-      { label: '陪我坐会儿', action: 'quiet' },
-    ];
-    if (this.mind.getActiveQuestion()) {
-      suggestions.unshift({ label: '回答你的问题', action: 'answer-active-question' });
+    if (this.quickChatOpen) {
+      this.ui.focusQuickChat();
+      return;
     }
-    this.ui.openChat(this.snapshot, suggestions);
+    if (this.onboardingActive) this.dismissOnboarding();
+    if (this.ui.isOverlayOpen) {
+      this.closeOverlay();
+    }
+    if (this.quietActive) this.stopQuietMoment(false, { silent: true });
+    this.ui.hideBubble();
+    this.ui.setNear(true);
+    this.ui.openQuickChat();
+    this.quickChatOpen = true;
+    try {
+      this.api.setOverlayMode?.(true);
+    } catch {
+      // ignore
+    }
+    this.setWindowInteractive(true);
+    try {
+      this.api.focusWindow?.();
+    } catch {
+      // ignore
+    }
     this.sound.play('open');
+  }
+
+  closeQuickChat(releaseLock = true) {
+    if (!this.quickChatOpen) return;
+    this.quickChatOpen = false;
+    this.ui.closeQuickChat();
+    this.ui.setNear(true);
+    if (releaseLock && !this.ui.isOverlayOpen) {
+      try {
+        this.api.setOverlayMode?.(false);
+      } catch {
+        // ignore
+      }
+      this.setWindowInteractive(false);
+    }
+  }
+
+  handleQuickChatSend(value) {
+    const text = String(value || '').trim();
+    if (!text || !this.quickChatOpen) return;
+    this.respondInBubble(text);
   }
 
   closeOverlay() {
@@ -1548,6 +1592,10 @@ class PetApp {
 
   onOverlayChange(event) {
     this.overlayOpen = Boolean(event.open);
+    if (this.overlayOpen && this.quickChatOpen) {
+      this.quickChatOpen = false;
+      this.ui.closeQuickChat();
+    }
     try {
       this.api.setOverlayMode?.(this.overlayOpen);
     } catch {
@@ -1643,10 +1691,8 @@ class PetApp {
   async respondInBubble(value) {
     const text = String(value || '').trim();
     if (!text || this.responding || this.onboardingActive) return;
-    if (this.ui.overlayType === 'chat') {
-      this.sendChat(text);
-      return;
-    }
+    const fromQuickChat = this.quickChatOpen;
+    if (fromQuickChat) this.ui.setQuickChatBusy(true);
     this.responding = true;
     this.sound.play('send');
     this.setTemporaryExpression('thinking', 5000);
@@ -1667,6 +1713,10 @@ class PetApp {
       this.ui.showToast('它刚刚没听清。可以再说一次吗？');
     } finally {
       this.responding = false;
+      if (fromQuickChat && this.quickChatOpen) {
+        this.ui.setQuickChatBusy(false);
+        this.ui.focusQuickChat();
+      }
     }
   }
 
@@ -2221,20 +2271,34 @@ class PetApp {
       return;
     }
 
-    if (this.shotMode === 'mind' || this.shotMode === 'habits' || this.shotMode === 'notebook') {
-      const tab = this.shotMode === 'habits' ? 'habits' : this.shotMode === 'notebook' ? 'notebook' : 'now';
+    if (
+      this.shotMode === 'mind' ||
+      this.shotMode === 'habits' ||
+      this.shotMode === 'notebook' ||
+      this.shotMode === 'notebook-talk'
+    ) {
+      const tab = this.shotMode === 'habits' ? 'habits' : this.shotMode === 'notebook' || this.shotMode === 'notebook-talk' ? 'notebook' : 'now';
       this.overlayOpen = true;
       this.ui.openMind(snapshot, tab);
+      if (this.shotMode === 'notebook-talk') {
+        window.setTimeout(() => {
+          const details = document.querySelector('.conversation-details');
+          if (details) details.open = true;
+          document.querySelector('.conversation-section')?.scrollIntoView({ block: 'start' });
+        }, 500);
+      }
       return;
     }
 
     if (this.shotMode === 'chat') {
-      this.overlayOpen = true;
-      this.ui.openChat(snapshot, [
-        { label: '你在想什么？' },
-        { label: '今天有点累' },
-        { label: '陪我坐会儿', action: 'quiet' },
-      ]);
+      this.ui.openQuickChat();
+      this.quickChatOpen = true;
+      if (this.ui.quickChatInput) this.ui.quickChatInput.value = '今天有点累';
+      this.ui.prepareStaticScene({
+        text: '累的时候，连说话都要用力。\n那就先说这一句，剩下的明天再讲。',
+        expression: 'soft',
+        gesture: 'nod',
+      });
       return;
     }
 

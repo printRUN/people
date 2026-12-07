@@ -447,7 +447,7 @@ function settingsMarkup(
         </span>
       </div>
       <div class="settings-footer">
-        <span class="settings-version">${escapeHtml(petName)} · v1.3 · 住在桌角</span>
+        <span class="settings-version">${escapeHtml(petName)} · v1.4 · 住在桌角</span>
         <span class="settings-footer-actions">
           <button class="reset-button" type="button" data-panel-action="reset">让它重新开始</button>
           <button class="quit-button" type="button" data-panel-action="quit">退出阿念</button>
@@ -564,6 +564,40 @@ function formatTokenCount(value) {
   return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
 }
 
+function conversationTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  if (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  ) {
+    return formatClock(value);
+  }
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${formatClock(value)}`;
+}
+
+function conversationMarkup(messages, petName) {
+  const list = Array.isArray(messages) ? messages.slice(-80) : [];
+  if (!list.length) {
+    return '<p class="conversation-empty">还没有说过什么。也许可以从一句“在吗”开始。</p>';
+  }
+  return list
+    .map((message) => {
+      const isUser = message.role === 'user';
+      return `
+        <div class="conversation-row ${isUser ? 'is-user' : 'is-pet'}">
+          <div class="conversation-meta">
+            <span>${isUser ? '你' : escapeHtml(petName || '阿念')}</span>
+            <span>${escapeHtml(conversationTime(message.at))}</span>
+          </div>
+          <p>${escapeHtml(message.text || '')}</p>
+        </div>`;
+    })
+    .join('');
+}
+
 function routineMarkup(routine) {
   const done = Boolean(routine.doneToday);
   return `
@@ -589,6 +623,11 @@ function notebookPanel(snapshot, aiInfo = null) {
   const simpleMode = Boolean(snapshot.flags?.simpleMode);
   const assistant = snapshot.assistant || snapshot.style?.assistant || {};
   const routines = Array.isArray(snapshot.userRoutines) ? snapshot.userRoutines : [];
+  const conversation = Array.isArray(snapshot.conversation) ? snapshot.conversation : [];
+  const conversationTotal = Math.max(conversation.length, Number(snapshot.conversationTotal) || 0);
+  const speechStyle = snapshot.chatStyle || {};
+  const speechStyleSummary =
+    snapshot.speechStyleSummary || '它还在听你说话，暂时没总结出什么。';
   return `
     <div class="tab-panel ${snapshot._tab === 'notebook' ? 'is-active' : ''}" data-panel-tab="notebook">
       ${
@@ -664,6 +703,30 @@ function notebookPanel(snapshot, aiInfo = null) {
           <span class="section-meta">只放在这台电脑里</span>
         </div>
         ${memoryMarkup(snapshot.memories)}
+      </div>
+
+      <div class="section conversation-section">
+        <div class="section-head">
+          <h3 class="section-title">你们说过的话</h3>
+          <span class="section-meta">${conversationTotal} 条 · 只在本机</span>
+        </div>
+        <div class="speech-learning-card">
+          <div class="speech-learning-copy">
+            <span class="speech-learning-label">它学到的说话方式</span>
+            <p>${escapeHtml(speechStyleSummary)}</p>
+          </div>
+          <span class="speech-learning-count">${Math.max(
+            0,
+            Number(speechStyle.samples) || 0,
+          )} 次对话</span>
+        </div>
+        <details class="conversation-details">
+          <summary>
+            <span>翻开对话</span>
+            <span>${conversationTotal > 80 ? `最近 80 条 · 共 ${conversationTotal} 条` : `${conversationTotal} 条`}</span>
+          </summary>
+          <div class="conversation-log">${conversationMarkup(conversation, snapshot.petName)}</div>
+        </details>
       </div>
 
       <div class="section">
@@ -750,6 +813,12 @@ export class UI {
     this.hint = document.getElementById('desktop-hint');
     this.quietPill = document.getElementById('quiet-pill');
     this.quietLabel = document.getElementById('quiet-label');
+    this.quickChat = document.getElementById('quick-chat');
+    this.quickChatInput = document.getElementById('quick-chat-input');
+    this.quickChatStatus = document.querySelector('[data-quick-chat-status]');
+    this.quickChatClose = document.querySelector('[data-quick-chat-close]');
+    this.quickChatOpen = false;
+    this.quickChatBusy = false;
 
     this.character = mountCharacter(this.host, this.app);
     this.overlayType = null;
@@ -770,6 +839,7 @@ export class UI {
     this._createBubbleTag();
     this._bindStaticEvents();
     this._bindBubbleEvents();
+    this._bindQuickChatEvents();
     this._bindOverlayEvents();
     this.setTimeOfDay(new Date());
   }
@@ -797,6 +867,11 @@ export class UI {
     if (speech) speech.setAttribute('aria-label', `${clean}在说话`);
     const dock = document.getElementById('dock');
     if (dock) dock.setAttribute('aria-label', `和${clean}互动`);
+    if (this.quickChatInput) {
+      this.quickChatInput.placeholder = `和${clean}说句话…`;
+      this.quickChatInput.setAttribute('aria-label', `和${clean}说一句话`);
+    }
+    if (this.quickChat) this.quickChat.setAttribute('aria-label', `和${clean}说一句话`);
   }
 
   getNameInitial() {
@@ -881,6 +956,75 @@ export class UI {
     document.getElementById('desktop-hint').addEventListener('click', () => {
       this.hideHint();
     });
+  }
+
+  _bindQuickChatEvents() {
+    const form = document.getElementById('quick-chat');
+    if (!form) return;
+    this.quickChatForm = form;
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (this.quickChatBusy) return;
+      const value = this.quickChatInput.value.trim();
+      if (!value) {
+        this.quickChatInput.focus();
+        return;
+      }
+      this.quickChatInput.value = '';
+      this.clearAutoHide();
+      this.emit({ type: 'quick-chat-send', value });
+    });
+    this.quickChatInput.addEventListener('compositionstart', () => {
+      this._quickChatComposing = true;
+    });
+    this.quickChatInput.addEventListener('compositionend', () => {
+      this._quickChatComposing = false;
+    });
+    this.quickChatInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.isComposing || this._quickChatComposing)) {
+        event.preventDefault();
+      }
+    });
+    this.quickChatClose?.addEventListener('click', () => {
+      this.emit({ type: 'quick-chat-close' });
+    });
+  }
+
+  openQuickChat() {
+    if (!this.quickChat) return;
+    this.quickChat.hidden = false;
+    this.quickChatOpen = true;
+    this.app.classList.add('has-quick-chat');
+    this.setQuickChatBusy(false);
+    window.setTimeout(() => {
+      this.quickChatInput?.focus();
+      this.quickChatInput?.select();
+    }, 80);
+  }
+
+  closeQuickChat() {
+    if (!this.quickChat) return;
+    this.quickChat.hidden = true;
+    this.quickChatOpen = false;
+    this.quickChatBusy = false;
+    this.app.classList.remove('has-quick-chat');
+    if (this.quickChatStatus) this.quickChatStatus.hidden = true;
+    if (this.quickChatInput) this.quickChatInput.value = '';
+    const send = this.quickChat.querySelector('.quick-chat-send');
+    if (send) send.disabled = false;
+  }
+
+  focusQuickChat() {
+    this.quickChatInput?.focus();
+  }
+
+  setQuickChatBusy(busy) {
+    this.quickChatBusy = Boolean(busy);
+    if (!this.quickChat) return;
+    this.quickChatInput.disabled = this.quickChatBusy;
+    const send = this.quickChat.querySelector('.quick-chat-send');
+    if (send) send.disabled = this.quickChatBusy;
+    if (this.quickChatStatus) this.quickChatStatus.hidden = !this.quickChatBusy;
   }
 
   _bindOverlayEvents() {

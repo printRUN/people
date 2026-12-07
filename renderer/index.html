@@ -102,6 +102,28 @@
         </div>
       </section>
 
+      <form id="quick-chat" class="quick-chat" hidden autocomplete="off">
+        <div class="quick-chat-inner">
+          <span class="quick-chat-mark" aria-hidden="true">“</span>
+          <label class="sr-only" for="quick-chat-input">和它说一句话</label>
+          <input
+            id="quick-chat-input"
+            class="quick-chat-input"
+            type="text"
+            maxlength="300"
+            autocomplete="off"
+            placeholder="和它说句话…"
+          />
+          <button class="quick-chat-send" type="submit" aria-label="发送">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.6 10h11.8M11 5.6l4.4 4.4-4.4 4.4" /></svg>
+          </button>
+          <button class="quick-chat-close" type="button" data-quick-chat-close aria-label="收起输入框">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7l-7 7" /></svg>
+          </button>
+        </div>
+        <p class="quick-chat-status" data-quick-chat-status hidden>它正在想…</p>
+      </form>
+
       <div id="overlay-root" class="overlay-root"></div>
       <div id="setup-root" class="setup-root" hidden></div>
       <div id="toast-root" class="toast-root" aria-live="polite"></div>

@@ -14,10 +14,18 @@ import {
   THOUGHTS,
 } from './content.js';
 import { composeReply, reflectAnswer } from './dialogue.js';
+import {
+  createSpeechStyle,
+  describeSpeechStyle,
+  learnSpeechStyle,
+  normalizeSpeechStyle,
+  shapeReplyForStyle,
+} from './speech-style.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const CONVERSATION_LIMIT = 240;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -200,6 +208,7 @@ function freshDefaults(now) {
     memories: [],
     diary: [],
     conversation: [],
+    chatStyle: createSpeechStyle(),
     highlights: [],
     dayStats: freshDayStats(now),
     stats: {
@@ -405,6 +414,16 @@ function normalizeState(raw, now) {
   merged.memories = Array.isArray(raw.memories) ? raw.memories : [];
   merged.diary = Array.isArray(raw.diary) ? raw.diary : [];
   merged.conversation = Array.isArray(raw.conversation) ? raw.conversation : [];
+  merged.chatStyle = normalizeSpeechStyle(raw.chatStyle);
+  if (!merged.chatStyle.samples && merged.conversation.length) {
+    let learned = createSpeechStyle();
+    for (const message of merged.conversation) {
+      if (message.role === 'user' && message.text) {
+        learned = learnSpeechStyle(learned, message.text, now);
+      }
+    }
+    merged.chatStyle = learned;
+  }
   merged.highlights = Array.isArray(raw.highlights) ? raw.highlights : [];
 
   // A clock change or an old save should never make the little person live in the future.
@@ -1416,16 +1435,18 @@ export class Mind {
     this.state.stats.chats += 1;
     this.state.dayStats.chats += 1;
     this.state.conversation.push({ role: 'user', text: input, at: iso(now) });
-    this.state.conversation = this.state.conversation.slice(-60);
+    this.state.conversation = this.state.conversation.slice(-CONVERSATION_LIMIT);
+    this.state.chatStyle = learnSpeechStyle(this.state.chatStyle, input, now);
     this.state.dayStats.quotes.push(input);
     this.state.dayStats.quotes = this.state.dayStats.quotes.slice(-6);
 
     const result = composeReply(input, this, now);
 
-    if (result.effects) this._applyEffects(result.effects, now);
-    if (result.speak) {
+    if (result?.effects) this._applyEffects(result.effects, now);
+    if (result?.speak) {
+      result.speak = shapeReplyForStyle(result.speak, this.state.chatStyle);
       this.state.conversation.push({ role: 'pet', text: result.speak, at: iso(now) });
-      this.state.conversation = this.state.conversation.slice(-60);
+      this.state.conversation = this.state.conversation.slice(-CONVERSATION_LIMIT);
     }
     this.state.needs.social = clamp(this.state.needs.social + 2.4, 0, 100);
     this.state.needs.comfort = clamp(this.state.needs.comfort + 0.8, 0, 100);
@@ -1514,10 +1535,11 @@ export class Mind {
     if (!question) return null;
     if (question.answer) return { text: '这个你回答过啦。我收着呢。', question };
     const response = reflectAnswer(question, answer);
+    this.state.chatStyle = learnSpeechStyle(this.state.chatStyle, answer, now);
     this.state.conversation.push({ role: 'user', text: String(answer).slice(0, 300), at: iso(now) });
     this._recordAnswer(questionId, answer, now);
     this.state.conversation.push({ role: 'pet', text: response, at: iso(now) });
-    this.state.conversation = this.state.conversation.slice(-60);
+    this.state.conversation = this.state.conversation.slice(-CONVERSATION_LIMIT);
     this._touch(now);
     return { text: response, question };
   }
@@ -2030,7 +2052,10 @@ export class Mind {
       questions: this.state.questionHistory.slice(0, 12),
       memories: this.state.memories.slice(0, 26),
       diary: this.state.diary.slice(0, 12),
-      conversation: this.state.conversation.slice(-14),
+      conversation: this.state.conversation.slice(-120),
+      conversationTotal: this.state.conversation.length,
+      chatStyle: { ...this.state.chatStyle },
+      speechStyleSummary: describeSpeechStyle(this.state.chatStyle),
       userRoutines: (this.state.userRoutines || []).map((routine) => {
         const habit = this.state.habits.find((item) => item.id === routine.linkedHabitId);
         const log = this.state.habitLog[dateKey(now)]?.[routine.linkedHabitId] || null;
