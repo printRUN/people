@@ -133,6 +133,39 @@
   letter-spacing: 0.02em;
 }
 
+.sheet-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sheet-exit {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  margin-top: 2px;
+  border: 1px solid rgba(139, 93, 74, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 250, 241, 0.62);
+  color: #9a6b5d;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.sheet-exit:hover {
+  background: rgba(157, 80, 61, 0.09);
+  color: #8c4737;
+}
+
+.sheet-exit svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
 .sheet-close {
   flex: 0 0 30px;
   width: 30px;
@@ -1693,10 +1726,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-top: 10px;
   padding-top: 9px;
   border-top: 1px dashed rgba(101, 78, 55, 0.11);
+}
+
+.settings-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quit-button {
+  padding: 3px 5px;
+  color: #9a6b5d;
+  font-size: 8px;
+  letter-spacing: 0.03em;
+  transition: color 0.18s ease;
+}
+
+.quit-button:hover {
+  color: #8c4737;
 }
 
 .settings-version {

@@ -395,15 +395,29 @@ function updateTray() {
 }
 
 function createTray() {
-  const iconPath = path.join(__dirname, 'assets', 'tray.png');
-  let image = nativeImage.createFromPath(iconPath);
-  if (image.isEmpty()) {
-    image = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
+  const candidates =
+    process.platform === 'win32'
+      ? ['icon.ico', 'tray.png', 'icon.png']
+      : ['tray.png', 'icon.png'];
+  let image = nativeImage.createEmpty();
+  for (const candidate of candidates) {
+    const next = nativeImage.createFromPath(path.join(__dirname, 'assets', candidate));
+    if (!next.isEmpty()) {
+      image = next;
+      break;
+    }
   }
   if (image.isEmpty()) {
-    image = nativeImage.createEmpty();
+    startupLog('tray icon could not be loaded; app continues without tray');
+    return;
   }
-  tray = new Tray(image.resize({ width: 20, height: 20 }));
+  try {
+    tray = new Tray(process.platform === 'win32' ? image : image.resize({ width: 20, height: 20 }));
+  } catch (error) {
+    startupLog(`tray creation failed: ${error?.stack || error}`);
+    tray = null;
+    return;
+  }
   tray.setToolTip(`${petName} · 住在桌面上的小人`);
   tray.on('click', () => {
     // The icon often lives in the hidden-icons tray. A click should always
@@ -417,6 +431,7 @@ function createTray() {
     updateTray();
     tray.popUpContextMenu(buildTrayMenu());
   });
+  startupLog('tray icon created');
 }
 
 function showPetMenu() {

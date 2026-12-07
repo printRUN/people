@@ -416,6 +416,11 @@ class PetApp {
     }
     if (action === 'redefine') {
       this.openSettingsSetup('redefine');
+      return;
+    }
+    if (action === 'quit') {
+      this.flushSave();
+      this.api.quit();
     }
   }
 

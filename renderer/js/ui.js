@@ -408,7 +408,10 @@ function settingsMarkup(
         .join('')}
       <div class="settings-footer">
         <span class="settings-version">${escapeHtml(petName)} · v1.2 · 住在桌角</span>
-        <button class="reset-button" type="button" data-panel-action="reset">让它重新开始</button>
+        <span class="settings-footer-actions">
+          <button class="reset-button" type="button" data-panel-action="reset">让它重新开始</button>
+          <button class="quit-button" type="button" data-panel-action="quit">退出阿念</button>
+        </span>
       </div>
       <p class="settings-note">这些开关只影响它怎么陪你，不会改变它记得你。</p>
     </div>
@@ -1328,9 +1331,16 @@ export class UI {
               <h2 class="sheet-title" data-sheet-title>${title}</h2>
               <p class="sheet-subtitle" data-sheet-subtitle>${subtitle}</p>
             </div>
-            <button class="sheet-close" type="button" data-panel-action="close" aria-label="关掉本子">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7l-7 7" /></svg>
-            </button>
+            <div class="sheet-header-actions">
+              <button class="sheet-exit" type="button" data-panel-action="quit" aria-label="退出阿念" title="退出阿念">
+                <svg viewBox="0 0 18 18" aria-hidden="true">
+                  <path d="M9 2.8v6.2M5.1 4.6a6 6 0 1 0 7.8 0" />
+                </svg>
+              </button>
+              <button class="sheet-close" type="button" data-panel-action="close" aria-label="关掉本子">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7l-7 7" /></svg>
+              </button>
+            </div>
           </div>
         </header>
         <div class="sheet-tabs" role="tablist" aria-label="${escapeHtml(this.petName)}的内心">
