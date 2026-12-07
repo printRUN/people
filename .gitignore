@@ -5,3 +5,4 @@ shots/test-profile/
 *.log
 .DS_Store
 Thumbs.db
+startup-debug.log

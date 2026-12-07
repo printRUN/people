@@ -127,19 +127,25 @@
 
 **Windows 10 / 11**
 
-1. 双击 `阿念.vbs`（无控制台窗口启动）。
-2. 第一次打开会进入首次配置页：可以配置 AI 生成专属风格，也可以直接点“先不配置 AI，体验写好的初始版阿念”。
+1. 双击 `start-anian.bat` 或 `启动阿念.bat`。
+2. 第一次运行时会检测依赖。如果 Electron 运行时缺失，会询问是否安装，输入 `Y` 即可自动执行 `npm install`。
+3. 安装完成后会自动启动，第一次打开会进入首次配置页。
 
-也可以双击 `启动阿念.bat`（会先闪一下命令行窗口），或：
+> 通过 GitHub 克隆或下载的源码**不包含** `node_modules` 和 Electron 运行时。只有在本机完成一次依赖安装后才能启动（双击 bat 输入 `Y` 会自动完成）。
+> 需要安装 **Node.js 20 或更新版本**（自带 npm）。如果 Electron 下载很慢，可以先用下面的镜像命令手动安装。
 
-```bash
-npm start
-```
+也可以直接双击 `阿念.vbs`（无控制台窗口启动）。如果依赖还没安装，它会打开一个可见的安装窗口，而不是静默失败。
 
-依赖已经安装在 `node_modules`。如果需要重新安装：
+依赖安装：
 
 ```bash
 npm install
+```
+
+安装完成后也可以从终端启动：
+
+```bash
+npm start
 ```
 
 如果 Electron 下载缓慢，可以先在 PowerShell 里设置镜像：
@@ -148,6 +154,13 @@ npm install
 $env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
 npm install
 ```
+
+### 启动失败时
+
+1. 先确认当前目录下存在 `node_modules\electron\dist\electron.exe`。
+2. 双击 `诊断启动.bat`。它会保留命令行输出，并把日志写到 `startup-debug.log`；把日志内容发出来即可定位。
+3. 如果提示 `npm` 不存在，请安装 Node.js 20+ 后重新打开终端。
+4. 如果提示 Electron 运行时缺失，请在项目目录打开终端执行 `npm install`，或双击 `start-anian.bat` 并输入 `Y`。
 
 ## 数据与隐私
 
