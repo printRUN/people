@@ -792,6 +792,7 @@ function registerIpc() {
   ipcMain.handle('ai:get-config', () => aiService.getPublicConfig());
   ipcMain.handle('ai:configure', (_event, payload) => aiService.configure(payload));
   ipcMain.handle('ai:test', () => aiService.testSaved());
+  ipcMain.handle('ai:list-models', (_event, payload) => aiService.listModels(payload));
   ipcMain.handle('ai:complete', (_event, payload) => aiService.complete(payload));
   ipcMain.handle('ai:clear', () => aiService.clear());
 

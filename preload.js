@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('petAPI', {
   getAIConfig: () => ipcRenderer.invoke('ai:get-config'),
   configureAI: (payload) => ipcRenderer.invoke('ai:configure', payload),
   testAIConnection: () => ipcRenderer.invoke('ai:test'),
+  listAIModels: (payload) => ipcRenderer.invoke('ai:list-models', payload),
   aiComplete: (payload) => ipcRenderer.invoke('ai:complete', payload),
   clearAIConfig: () => ipcRenderer.invoke('ai:clear'),
 

@@ -25,12 +25,13 @@
 
 ### 1. 配置 AI（完整版）
 
-- 支持 OpenAI 兼容的 `/chat/completions` 接口，例如 DeepSeek、OpenAI、Moonshot、硅基流动，或你自己填写的接口。
-- 会先自动检查环境变量：如果检测到 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`MOONSHOT_API_KEY`、`SILICONFLOW_API_KEY` 或通用的 `AI_API_KEY`，会直接列出这些可用配置，让你选择用哪一家。
+- 支持 OpenAI 兼容的 `/chat/completions` 接口。
+- 内置 15 个厂家模板（参考 CCRouter 的厂商预设）：DeepSeek、OpenAI、智谱 GLM、Moonshot / Kimi、阿里 Qwen、腾讯混元、火山豆包、百度千帆、MiniMax、小米 MiMo、硅基流动、阶跃星辰、xAI Grok、OpenRouter、自定义。选厂家会自动填好接口地址和推荐模型。
+- 模型可以点常用模型，也可以点「拉取模型」实时读取厂家 `/models` 接口，再从返回列表里选择；拉取失败不影响手动填写。
+- 会先自动检查环境变量：如果检测到 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`GLM_API_KEY`、`MOONSHOT_API_KEY`、`DASHSCOPE_API_KEY`、`ARK_API_KEY` 等，会直接列出这些可用配置，让你选择用哪一家。
 - 同时支持项目根目录、应用目录或用户数据目录下的 `.env` 文件；`.env.example` 里有完整字段名。进程环境变量优先于 `.env`。
 - 选好一家后，Key 不需要显示在页面上；主进程会直接读取环境变量并做连接测试。没有检测到任何环境变量时，就按原来的方式手动填写 API Key。
 - 切换提供方、环境变量或模型时只更新对应字段，不重绘整个设置页；已经输入的 Key、Base URL 和模型名会留在原处。切换提供方时会换成那家的默认地址和模型，但不会清空你刚输入的 Key。
-- 模型可以点常用模型（如 `deepseek-chat`、`deepseek-reasoner`、`gpt-4o-mini`、`gpt-4o`、`moonshot-v1-8k`、`Qwen/Qwen2.5-7B-Instruct`），也可以自己填模型名。
 - 保存前会发送一条极短的连接测试。测试不通过就不会保存。
 - API Key 保存后只由主进程读取，通过 **Windows 系统加密（DPAPI / safeStorage）** 保存在本机；不会写进人格存档，也不会发到你配置的接口之外的任何地方。
 - 环境变量里的 Key 不会出现在渲染进程的公开配置里；重新保存后如果对应的环境变量还在，会继续优先读取环境变量。
@@ -48,6 +49,8 @@ $env:DEEPSEEK_MODEL = "deepseek-chat"
 或者复制 `.env.example` 为 `.env`，只填其中一家。`.env` 已加入 `.gitignore`，不要提交真实 Key。
 
 ![检测到环境变量后选择提供方和模型](shots/setup-env.png)
+
+![实时拉取模型后从列表选择](shots/setup-models.png)
 
 ### 2. 用一句话 + 五个选择描述你的审美
 
@@ -289,7 +292,8 @@ npm install
 .runtime/                首次启动下载的 Electron（约 160 MB，不进入仓库）
 main.js                  Electron 主进程：透明置顶窗、托盘、拖拽、AI IPC
 preload.js               受限的 IPC 桥
-ai-service.js            OpenAI 兼容调用、连接测试、环境变量识别、API Key 加密存储
+ai-service.js            OpenAI 兼容调用、连接测试、模型列表、环境变量识别、API Key 加密存储
+ai-presets.json          15 个厂家模板、推荐模型、模型列表端点、环境变量别名
 renderer/
   index.html
   styles/

@@ -1,0 +1,167 @@
+{
+  "deepseek": {
+    "name": "DeepSeek",
+    "baseUrl": "https://api.deepseek.com/v1",
+    "modelsUrl": "https://api.deepseek.com/v1/models",
+    "models": ["deepseek-chat", "deepseek-reasoner", "deepseek-v4-flash", "deepseek-v4-pro"],
+    "envKeys": ["DEEPSEEK_API_KEY"],
+    "baseEnv": ["DEEPSEEK_BASE_URL", "DEEPSEEK_API_BASE"],
+    "modelEnv": ["DEEPSEEK_MODEL"],
+    "website": "https://platform.deepseek.com/api_keys",
+    "tip": "DeepSeek 开放平台 → API Keys"
+  },
+  "openai": {
+    "name": "OpenAI",
+    "baseUrl": "https://api.openai.com/v1",
+    "modelsUrl": "https://api.openai.com/v1/models",
+    "models": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
+    "envKeys": ["OPENAI_API_KEY"],
+    "baseEnv": ["OPENAI_BASE_URL", "OPENAI_API_BASE"],
+    "modelEnv": ["OPENAI_MODEL"],
+    "website": "https://platform.openai.com/api-keys",
+    "tip": "OpenAI Platform → API keys"
+  },
+  "glm": {
+    "name": "智谱 GLM",
+    "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+    "modelsUrl": "https://open.bigmodel.cn/api/paas/v4/models",
+    "models": ["glm-4.7", "glm-5", "glm-5.1", "glm-5.2", "glm-5.3", "glm-5.3-flash"],
+    "envKeys": ["GLM_API_KEY", "ZHIPU_API_KEY"],
+    "baseEnv": ["GLM_BASE_URL", "ZHIPU_BASE_URL"],
+    "modelEnv": ["GLM_MODEL", "ZHIPU_MODEL"],
+    "website": "https://open.bigmodel.cn/usercenter/apikeys",
+    "tip": "智谱开放平台 → API Keys"
+  },
+  "moonshot": {
+    "name": "Moonshot (Kimi)",
+    "baseUrl": "https://api.moonshot.cn/v1",
+    "modelsUrl": "https://api.moonshot.cn/v1/models",
+    "models": ["moonshot-v1-8k", "kimi-latest", "kimi-k2.5", "kimi-k2.6", "kimi-k2.7-code", "kimi-k3"],
+    "envKeys": ["MOONSHOT_API_KEY", "KIMI_API_KEY"],
+    "baseEnv": ["MOONSHOT_BASE_URL", "KIMI_BASE_URL"],
+    "modelEnv": ["MOONSHOT_MODEL", "KIMI_MODEL"],
+    "website": "https://platform.moonshot.cn/console/api-keys",
+    "tip": "Kimi 开放平台 → API Key 管理"
+  },
+  "qwen": {
+    "name": "阿里 Qwen",
+    "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "modelsUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1/models",
+    "models": ["qwen3.7-max", "qwen3.7-plus", "qwen3-coder-plus", "qwen-plus", "qwen-max", "qwen3.8-flash", "qwen4-max", "qwen3.8-27b"],
+    "envKeys": ["DASHSCOPE_API_KEY", "QWEN_API_KEY"],
+    "baseEnv": ["DASHSCOPE_BASE_URL", "QWEN_BASE_URL"],
+    "modelEnv": ["DASHSCOPE_MODEL", "QWEN_MODEL"],
+    "website": "https://dashscope.console.aliyun.com/apiKey",
+    "tip": "阿里云百炼控制台 → API-Key 管理"
+  },
+  "tencent": {
+    "name": "腾讯混元",
+    "baseUrl": "https://tokenhub.tencentmaas.com/v1",
+    "modelsUrl": "https://tokenhub.tencentmaas.com/v1/models",
+    "models": ["hunyuan-turbos", "hunyuan-large", "hy3"],
+    "envKeys": ["HUNYUAN_API_KEY", "TENCENT_HUNYUAN_API_KEY"],
+    "baseEnv": ["HUNYUAN_BASE_URL", "TENCENT_HUNYUAN_BASE_URL"],
+    "modelEnv": ["HUNYUAN_MODEL", "TENCENT_HUNYUAN_MODEL"],
+    "website": "https://console.cloud.tencent.com/hunyuan/api-key",
+    "tip": "腾讯云控制台 → 混元大模型 → API Key"
+  },
+  "doubao": {
+    "name": "火山豆包",
+    "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+    "modelsUrl": "https://ark.cn-beijing.volces.com/api/v3/models",
+    "models": ["doubao-seed-2-1-pro", "doubao-seed-2-1-turbo", "deepseek-v4-flash-ga-260731"],
+    "envKeys": ["ARK_API_KEY", "DOUBAO_API_KEY"],
+    "baseEnv": ["ARK_BASE_URL", "DOUBAO_BASE_URL"],
+    "modelEnv": ["ARK_MODEL", "DOUBAO_MODEL"],
+    "website": "https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey",
+    "tip": "火山引擎控制台 → 方舟 → API Key"
+  },
+  "baidu": {
+    "name": "百度千帆",
+    "baseUrl": "https://qianfan.baidubce.com/v2",
+    "modelsUrl": "https://qianfan.baidubce.com/v2/models",
+    "models": ["deepseek-v3.1-250821", "ernie-4.5-turbo-128k", "deepseek-v4-flash-0731"],
+    "envKeys": ["QIANFAN_API_KEY", "BAIDU_QIANFAN_API_KEY"],
+    "baseEnv": ["QIANFAN_BASE_URL", "BAIDU_QIANFAN_BASE_URL"],
+    "modelEnv": ["QIANFAN_MODEL", "BAIDU_QIANFAN_MODEL"],
+    "website": "https://console.bce.baidu.com/qianfan/ais/console/applicationConsole/application",
+    "tip": "百度智能云千帆 → 在线推理 → 创建应用"
+  },
+  "minimax": {
+    "name": "MiniMax",
+    "baseUrl": "https://api.minimaxi.com/v1",
+    "modelsUrl": "https://api.minimaxi.com/v1/models",
+    "models": ["minimax-m2.7", "minimax-m3"],
+    "envKeys": ["MINIMAX_API_KEY"],
+    "baseEnv": ["MINIMAX_BASE_URL"],
+    "modelEnv": ["MINIMAX_MODEL"],
+    "website": "https://platform.minimaxi.com/user-center/basic-information/interface-key",
+    "tip": "MiniMax 开放平台 → 接口密钥"
+  },
+  "mimo": {
+    "name": "小米 MiMo",
+    "baseUrl": "https://api.mimo.xiaomi.com/v1",
+    "modelsUrl": "https://api.mimo.xiaomi.com/v1/models",
+    "models": ["mimo-v2.5-pro", "mimo-v2.5"],
+    "envKeys": ["MIMO_API_KEY"],
+    "baseEnv": ["MIMO_BASE_URL"],
+    "modelEnv": ["MIMO_MODEL"],
+    "website": "https://admin.xiaomi.com/",
+    "tip": "小米开放平台 → API 密钥"
+  },
+  "siliconflow": {
+    "name": "硅基流动",
+    "baseUrl": "https://api.siliconflow.cn/v1",
+    "modelsUrl": "https://api.siliconflow.cn/v1/models",
+    "models": ["Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen2.5-72B-Instruct", "deepseek-ai/DeepSeek-V3", "THUDM/GLM-4-9B-0414"],
+    "envKeys": ["SILICONFLOW_API_KEY", "SILICON_FLOW_API_KEY"],
+    "baseEnv": ["SILICONFLOW_BASE_URL"],
+    "modelEnv": ["SILICONFLOW_MODEL"],
+    "website": "https://cloud.siliconflow.cn/account/ak",
+    "tip": "硅基流动 → API 密钥"
+  },
+  "stepfun": {
+    "name": "阶跃星辰",
+    "baseUrl": "https://api.stepfun.com/v1",
+    "modelsUrl": "https://api.stepfun.com/v1/models",
+    "models": ["step-3.5-flash", "step-3.7-flash"],
+    "envKeys": ["STEPFUN_API_KEY", "STEP_API_KEY"],
+    "baseEnv": ["STEPFUN_BASE_URL", "STEP_BASE_URL"],
+    "modelEnv": ["STEPFUN_MODEL", "STEP_MODEL"],
+    "website": "https://platform.stepfun.com/interface-key",
+    "tip": "阶跃星辰开放平台 → API 密钥"
+  },
+  "xai": {
+    "name": "xAI Grok",
+    "baseUrl": "https://api.x.ai/v1",
+    "modelsUrl": "https://api.x.ai/v1/models",
+    "models": ["grok-4.3", "grok-4-1-fast-reasoning", "grok-3"],
+    "envKeys": ["XAI_API_KEY", "GROK_API_KEY"],
+    "baseEnv": ["XAI_BASE_URL", "GROK_BASE_URL"],
+    "modelEnv": ["XAI_MODEL", "GROK_MODEL"],
+    "website": "https://console.x.ai/",
+    "tip": "xAI Console → API Keys"
+  },
+  "openrouter": {
+    "name": "OpenRouter",
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "modelsUrl": "https://openrouter.ai/api/v1/models",
+    "models": [],
+    "envKeys": ["OPENROUTER_API_KEY"],
+    "baseEnv": ["OPENROUTER_BASE_URL"],
+    "modelEnv": ["OPENROUTER_MODEL"],
+    "website": "https://openrouter.ai/keys",
+    "tip": "OpenRouter → Keys"
+  },
+  "custom": {
+    "name": "自定义接口",
+    "baseUrl": "",
+    "modelsUrl": "",
+    "models": [],
+    "envKeys": [],
+    "baseEnv": ["AI_BASE_URL", "ANIAN_BASE_URL"],
+    "modelEnv": ["AI_MODEL", "ANIAN_MODEL"],
+    "website": "",
+    "tip": ""
+  }
+}

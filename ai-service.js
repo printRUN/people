@@ -9,53 +9,21 @@ const MAX_MESSAGES = 24;
 const MAX_TOTAL_CHARS = 24000;
 const MAX_MESSAGE_CHARS = 12000;
 
-const ENV_PROVIDERS = [
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    keyVars: ['DEEPSEEK_API_KEY'],
-    baseUrl: 'https://api.deepseek.com/v1',
-    baseVars: ['DEEPSEEK_BASE_URL', 'DEEPSEEK_API_BASE'],
-    model: 'deepseek-chat',
-    modelVars: ['DEEPSEEK_MODEL'],
-    models: ['deepseek-chat', 'deepseek-reasoner'],
-  },
-  {
-    id: 'openai',
-    name: 'OpenAI',
-    keyVars: ['OPENAI_API_KEY'],
-    baseUrl: 'https://api.openai.com/v1',
-    baseVars: ['OPENAI_BASE_URL', 'OPENAI_API_BASE'],
-    model: 'gpt-4o-mini',
-    modelVars: ['OPENAI_MODEL'],
-    models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
-  },
-  {
-    id: 'moonshot',
-    name: 'Moonshot',
-    keyVars: ['MOONSHOT_API_KEY', 'KIMI_API_KEY'],
-    baseUrl: 'https://api.moonshot.cn/v1',
-    baseVars: ['MOONSHOT_BASE_URL'],
-    model: 'moonshot-v1-8k',
-    modelVars: ['MOONSHOT_MODEL'],
-    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k', 'kimi-latest'],
-  },
-  {
-    id: 'siliconflow',
-    name: '硅基流动',
-    keyVars: ['SILICONFLOW_API_KEY', 'SILICON_FLOW_API_KEY'],
-    baseUrl: 'https://api.siliconflow.cn/v1',
-    baseVars: ['SILICONFLOW_BASE_URL'],
-    model: 'Qwen/Qwen2.5-7B-Instruct',
-    modelVars: ['SILICONFLOW_MODEL'],
-    models: [
-      'Qwen/Qwen2.5-7B-Instruct',
-      'Qwen/Qwen2.5-72B-Instruct',
-      'deepseek-ai/DeepSeek-V3',
-      'THUDM/GLM-4-9B-0414',
-    ],
-  },
-];
+const AI_PRESETS = require('./ai-presets.json');
+
+const ENV_PROVIDERS = Object.entries(AI_PRESETS)
+  .filter(([id, provider]) => id !== 'custom' && Array.isArray(provider.envKeys) && provider.envKeys.length)
+  .map(([id, provider]) => ({
+    id,
+    name: provider.name,
+    keyVars: provider.envKeys,
+    baseUrl: provider.baseUrl,
+    baseVars: provider.baseEnv || [],
+    model: provider.models?.[0] || '',
+    modelVars: provider.modelEnv || [],
+    models: provider.models || [],
+    modelsUrl: provider.modelsUrl || '',
+  }));
 
 class AIServiceError extends Error {
   constructor(message, code = 'unknown', details = '') {
@@ -176,6 +144,8 @@ function detectEnvProfiles({ includeKey = false } = {}) {
       baseUrl,
       model,
       models,
+      modelsUrl:
+        baseUrl === provider.baseUrl ? provider.modelsUrl : deriveModelsUrl(baseUrl),
       ...(includeKey ? { apiKey } : {}),
     });
   }
@@ -216,6 +186,18 @@ function detectEnvProfiles({ includeKey = false } = {}) {
 
 function publicEnvProfiles() {
   return detectEnvProfiles().map(({ apiKey, ...profile }) => profile);
+}
+
+function publicProviderPresets() {
+  return Object.entries(AI_PRESETS).map(([id, provider]) => ({
+    id,
+    name: provider.name,
+    baseUrl: provider.baseUrl || '',
+    modelsUrl: provider.modelsUrl || '',
+    models: Array.isArray(provider.models) ? provider.models : [],
+    website: provider.website || '',
+    tip: provider.tip || '',
+  }));
 }
 
 function readConfigFile() {
@@ -300,6 +282,7 @@ function getPublicConfig() {
       envVar: '',
       updatedAt: null,
       envProfiles: publicEnvProfiles(),
+      providers: publicProviderPresets(),
     };
   }
   const hasKey = Boolean(config.apiKey);
@@ -315,6 +298,7 @@ function getPublicConfig() {
     envVar: config.envVar,
     updatedAt: config.updatedAt,
     envProfiles: publicEnvProfiles(),
+    providers: publicProviderPresets(),
   };
 }
 
@@ -334,6 +318,107 @@ function writeConfigFile(config) {
   };
   fs.writeFileSync(temp, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(temp, target);
+}
+
+function deriveModelsUrl(baseUrl) {
+  const target = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!target) return '';
+  if (/\/chat\/completions$/i.test(target)) {
+    return target.replace(/\/chat\/completions$/i, '/models');
+  }
+  if (/\/v\d+$/i.test(target)) return `${target}/models`;
+  return `${target}/v1/models`;
+}
+
+async function listModels(payload = {}) {
+  try {
+    const envProfiles = detectEnvProfiles({ includeKey: true });
+    const envProfile = payload.envId
+      ? envProfiles.find((profile) => profile.id === payload.envId)
+      : null;
+    if (payload.envId && !envProfile) {
+      return { ok: false, error: '这个环境变量现在读不到了。', code: 'missing-env-key' };
+    }
+    const stored = getStoredConfig();
+    const apiKey =
+      envProfile?.apiKey || String(payload.apiKey || '').trim() || stored?.apiKey || '';
+    if (!apiKey) {
+      return { ok: false, error: '先填写 API Key，或者选择一个环境变量。', code: 'missing-key' };
+    }
+    const preset = AI_PRESETS[payload.providerId] || {};
+    const baseUrl = String(payload.baseUrl || envProfile?.baseUrl || preset.baseUrl || '').trim();
+    const modelsUrl = String(
+      payload.modelsUrl || preset.modelsUrl || envProfile?.modelsUrl || deriveModelsUrl(baseUrl),
+    ).trim();
+    let url;
+    try {
+      url = new URL(modelsUrl);
+    } catch {
+      return { ok: false, error: '模型列表地址无效。', code: 'invalid-models-url' };
+    }
+    if (!['https:', 'http:'].includes(url.protocol)) {
+      return { ok: false, error: '模型列表只支持 http 或 https。', code: 'invalid-models-url' };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          accept: 'application/json',
+          'user-agent': 'Anian/1.5',
+        },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: safeProviderError(data, response.status),
+        code: 'models-http-error',
+        status: response.status,
+      };
+    }
+    const raw = Array.isArray(data?.data)
+      ? data.data
+      : Array.isArray(data?.models)
+        ? data.models
+        : Array.isArray(data)
+          ? data
+          : [];
+    const all = [
+      ...new Set(
+        raw
+          .map((model) => (typeof model === 'string' ? model : model?.id || model?.name || ''))
+          .map((id) => String(id || '').trim())
+          .filter(Boolean),
+      ),
+    ];
+    const nonChat =
+      /(embedding|embed-|whisper|tts|dall-e|moderation|audio|rerank|stable-diffusion|sora|image-generation)/i;
+    const chatModels = all.filter((id) => !nonChat.test(id));
+    const models = (chatModels.length ? chatModels : all).sort((a, b) => a.localeCompare(b)).slice(0, 800);
+    if (!models.length) {
+      return { ok: false, error: '接口没有返回可用的模型。', code: 'empty-models' };
+    }
+    return { ok: true, models };
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      return { ok: false, error: '拉取模型超时了。', code: 'timeout' };
+    }
+    return { ok: false, error: error?.message || '拉取模型失败。', code: 'unknown' };
+  }
 }
 
 function safeProviderError(payload, status) {
@@ -619,5 +704,6 @@ module.exports = {
   configure,
   testSaved,
   complete,
+  listModels,
   clear,
 };

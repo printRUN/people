@@ -71,10 +71,6 @@ function formatTokens(value) {
   return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
 }
 
-function providerOf(id) {
-  return PROVIDERS.find((provider) => provider.id === id) || PROVIDERS[0];
-}
-
 function safeName(value, fallback = '阿念') {
   const text = String(value || '')
     .replace(/\s+/g, '')
@@ -125,6 +121,10 @@ export class SetupWizard {
     this.generatedStyle = existingStyle || null;
     this.generationNote = '';
     this.generatedUsage = null;
+    this.providers =
+      Array.isArray(this.config?.providers) && this.config.providers.length
+        ? this.config.providers
+        : PROVIDERS;
     this.envProfiles = Array.isArray(this.config?.envProfiles)
       ? this.config.envProfiles.filter((profile) => profile && profile.id)
       : [];
@@ -134,10 +134,11 @@ export class SetupWizard {
       : null;
     if (savedEnv) this.envId = savedEnv.id;
     this.providerId = this.config?.providerId || 'deepseek';
+    const initialPreset = this.providerPreset(this.providerId);
     this.aiDraft = {
       providerId: this.providerId,
-      baseUrl: this.config?.baseUrl || providerOf(this.providerId).baseUrl,
-      model: this.config?.model || providerOf(this.providerId).model,
+      baseUrl: this.config?.baseUrl || initialPreset.baseUrl || '',
+      model: this.config?.model || initialPreset.model || initialPreset.models?.[0] || '',
       apiKey: '',
     };
     if (!this.config?.configured && !this.envId && this.envProfiles.length) {
@@ -148,11 +149,14 @@ export class SetupWizard {
       this.aiDraft.baseUrl = detected.baseUrl;
       this.aiDraft.model = detected.model;
     }
+    this.fetchedModels = [];
+    this.fetchingModels = false;
     this._statusTimer = null;
     this._statusIndex = 0;
     this._boundClick = (event) => this.onClick(event);
     this._boundSubmit = (event) => this.onSubmit(event);
     this._boundInput = (event) => this.onInput(event);
+    this._boundChange = (event) => this.onChange(event);
     this._boundKeyDown = (event) => this.onKeyDown(event);
 
     if (mode === 'initial') {
@@ -167,6 +171,7 @@ export class SetupWizard {
     this.container.addEventListener('click', this._boundClick);
     this.container.addEventListener('submit', this._boundSubmit);
     this.container.addEventListener('input', this._boundInput);
+    this.container.addEventListener('change', this._boundChange);
     this.container.addEventListener('keydown', this._boundKeyDown);
     this.render();
   }
@@ -177,6 +182,7 @@ export class SetupWizard {
     this.container.removeEventListener('click', this._boundClick);
     this.container.removeEventListener('submit', this._boundSubmit);
     this.container.removeEventListener('input', this._boundInput);
+    this.container.removeEventListener('change', this._boundChange);
     this.container.removeEventListener('keydown', this._boundKeyDown);
     this.container.hidden = true;
     this.container.innerHTML = '';
@@ -238,12 +244,22 @@ export class SetupWizard {
     return this.envProfiles.find((profile) => profile.id === this.envId) || null;
   }
 
+  providerPreset(id = this.providerId) {
+    return this.providers.find((provider) => provider.id === id) || this.providers[0] || {
+      id: 'custom',
+      name: '自定义接口',
+      baseUrl: '',
+      models: [],
+    };
+  }
+
   modelsForProvider() {
     const env = this.currentEnvProfile();
     if (env && env.providerId === this.providerId) {
       return [...new Set([env.model, ...(env.models || [])].filter(Boolean))];
     }
-    return providerOf(this.providerId).models || [];
+    const preset = this.providerPreset();
+    return [...new Set([preset.model, ...(preset.models || [])].filter(Boolean))];
   }
 
   _renderModelChoices() {
@@ -316,13 +332,111 @@ export class SetupWizard {
     this.container.querySelector('.setup-footer .setup-error')?.remove();
   }
 
+  _renderFetchedModels() {
+    const select = this.container.querySelector('[data-model-select]');
+    if (!select) return;
+    if (!this.fetchedModels.length) {
+      select.hidden = true;
+      select.innerHTML = '';
+      return;
+    }
+    select.hidden = false;
+    select.innerHTML =
+      `<option value="">从 ${this.fetchedModels.length} 个模型中选择…</option>` +
+      this.fetchedModels
+        .map((model) => `<option value="${esc(model)}">${esc(model)}</option>`)
+        .join('');
+    select.value = this.fetchedModels.includes(this.aiDraft.model) ? this.aiDraft.model : '';
+  }
+
+  _resetFetchedModels() {
+    this.fetchedModels = [];
+    const select = this.container.querySelector('[data-model-select]');
+    if (select) {
+      select.hidden = true;
+      select.innerHTML = '';
+    }
+    const status = this.container.querySelector('[data-model-fetch-status]');
+    if (status) {
+      status.textContent = '从接口读取当前可用模型';
+      status.classList.remove('is-error');
+    }
+  }
+
+  async fetchModels() {
+    if (this.fetchingModels) return;
+    this.captureAIDraft();
+    const button = this.container.querySelector('[data-action="fetch-models"]');
+    const status = this.container.querySelector('[data-model-fetch-status]');
+    const setStatus = (text, isError = false) => {
+      if (!status) return;
+      status.textContent = text;
+      status.classList.toggle('is-error', isError);
+    };
+    if (!this.aiDraft.baseUrl) {
+      setStatus('先填 Base URL', true);
+      return;
+    }
+    if (!this.aiDraft.apiKey && !this.config?.hasKey && !this.envId) {
+      setStatus('先填 Key 或选择环境变量', true);
+      return;
+    }
+    if (!this.api?.listAIModels) {
+      setStatus('当前环境不支持拉取模型', true);
+      return;
+    }
+    this.fetchingModels = true;
+    if (button) button.disabled = true;
+    setStatus('正在拉取模型…');
+    try {
+      const env = this.currentEnvProfile();
+      const preset = this.providerPreset();
+      const modelsUrl =
+        env?.modelsUrl ||
+        (this.aiDraft.baseUrl === preset.baseUrl ? preset.modelsUrl : '') ||
+        '';
+      const result = await this.api.listAIModels({
+        providerId: this.providerId,
+        baseUrl: this.aiDraft.baseUrl,
+        modelsUrl,
+        apiKey: this.aiDraft.apiKey,
+        envId: this.envId || '',
+      });
+      if (this.destroyed) return;
+      if (!result?.ok || !Array.isArray(result.models) || !result.models.length) {
+        setStatus(result?.error || '没有拉到模型', true);
+        return;
+      }
+      this.fetchedModels = result.models;
+      this._renderFetchedModels();
+      setStatus(`拿到 ${result.models.length} 个模型，选一个或继续手填`);
+    } catch (error) {
+      setStatus(error?.message || '拉取失败', true);
+    } finally {
+      this.fetchingModels = false;
+      if (button) button.disabled = false;
+      if (status && !status.classList.contains('is-error')) {
+        status.classList.remove('is-error');
+      }
+    }
+  }
+
+  onChange(event) {
+    const select = event.target.closest('[data-model-select]');
+    if (!select) return;
+    this.captureAIDraft();
+    this.aiDraft.model = select.value || this.aiDraft.model;
+    this._clearAIError();
+    this._syncAIForm();
+  }
+
   renderAI() {
     const existingKey = Boolean(this.config?.hasKey);
     const keyHint = this.config?.keyHint || '';
     const isRedefine = this.mode === 'redefine';
     const selectedEnv = this.currentEnvProfile();
     const models = [...new Set([this.aiDraft.model, ...this.modelsForProvider()].filter(Boolean))];
-    const providers = PROVIDERS.map(
+    const providers = this.providers.map(
       (provider) => `
       <button type="button" class="provider-chip ${
         this.providerId === provider.id ? 'is-selected' : ''
@@ -437,7 +551,12 @@ export class SetupWizard {
             </div>
             <input class="setup-input" name="model" type="text" autocomplete="off" spellcheck="false"
               placeholder="deepseek-chat" value="${esc(this.aiDraft.model)}" />
-            <span class="setup-help">可以点常用模型，也可以直接填模型名。</span>
+            <div class="model-tools">
+              <button class="model-fetch" type="button" data-action="fetch-models">↻ 拉取模型</button>
+              <span class="model-fetch-status" data-model-fetch-status>从接口读取当前可用模型</span>
+            </div>
+            <select class="model-select" data-model-select hidden aria-label="选择拉取到的模型"></select>
+            <span class="setup-help">可以点常用模型、直接填模型名，或从接口实时拉取。</span>
           </div>
           <div class="setup-security">
             <span class="security-dot"></span>
@@ -728,12 +847,13 @@ export class SetupWizard {
       this.captureAIDraft();
       this.envId = null;
       this.providerId = target.dataset.provider;
-      const provider = providerOf(this.providerId);
+      const provider = this.providerPreset(this.providerId);
       this.aiDraft.providerId = this.providerId;
       if (provider.id !== 'custom') {
-        this.aiDraft.baseUrl = provider.baseUrl;
-        this.aiDraft.model = provider.model;
+        this.aiDraft.baseUrl = provider.baseUrl || '';
+        this.aiDraft.model = provider.model || provider.models?.[0] || '';
       }
+      this._resetFetchedModels();
       this.aiError = '';
       this._syncAIForm();
       return;
@@ -748,6 +868,7 @@ export class SetupWizard {
       this.aiDraft.providerId = profile.providerId;
       this.aiDraft.baseUrl = profile.baseUrl;
       this.aiDraft.model = profile.model;
+      this._resetFetchedModels();
       this.aiError = '';
       this._syncAIForm();
       return;
@@ -769,6 +890,11 @@ export class SetupWizard {
       this.aiDraft.model = target.dataset.model || '';
       this.aiError = '';
       this._syncAIForm();
+      return;
+    }
+    if (action === 'fetch-models') {
+      event.preventDefault();
+      this.fetchModels();
       return;
     }
     if (action === 'custom-model') {
@@ -859,7 +985,7 @@ export class SetupWizard {
       this.captureAIDraft();
       if (this.aiError) this._clearAIError();
       if (target.name === 'baseUrl' && this.providerId !== 'custom') {
-        const preset = providerOf(this.providerId);
+        const preset = this.providerPreset(this.providerId);
         if (this.aiDraft.baseUrl !== preset.baseUrl) {
           this.providerId = 'custom';
           this.aiDraft.providerId = 'custom';
@@ -869,6 +995,9 @@ export class SetupWizard {
             button.setAttribute('aria-pressed', String(selected));
           });
         }
+      }
+      if (target.name === 'baseUrl' && this.fetchedModels.length) {
+        this._resetFetchedModels();
       }
       if (target.name === 'model') {
         this.container.querySelectorAll('.model-chip[data-model]').forEach((button) => {

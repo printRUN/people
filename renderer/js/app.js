@@ -40,6 +40,7 @@ const api = nativeApi || {
   getAIConfig: async () => ({ configured: false }),
   configureAI: async () => ({ ok: false, error: 'Not available in a browser.' }),
   testAIConnection: async () => ({ ok: false, error: 'Not available in a browser.' }),
+  listAIModels: async () => ({ ok: false, error: 'Not available in a browser.' }),
   aiComplete: async () => ({ ok: false, error: 'Not available in a browser.' }),
   clearAIConfig: async () => ({ ok: true }),
 };
