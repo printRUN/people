@@ -306,7 +306,12 @@ function showMainWindow() {
   if (!mainWindow) createWindow();
   if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
+  if (!isBoundsOnScreen(mainWindow.getBounds())) {
+    startupLog('show: window was off-screen; moving to the default corner');
+    mainWindow.setBounds(defaultBounds());
+  }
   mainWindow.show();
+  mainWindow.moveTop();
   mainWindow.focus();
   mainWindow.webContents.send('ui:command', { type: 'shown' });
 }
@@ -394,8 +399,12 @@ function createTray() {
   tray = new Tray(image.resize({ width: 20, height: 20 }));
   tray.setToolTip(`${petName} · 住在桌面上的小人`);
   tray.on('click', () => {
-    if (mainWindow?.isVisible()) hideMainWindow();
-    else showMainWindow();
+    // The icon often lives in the hidden-icons tray. A click should always
+    // summon the pet; hiding is available from the right-click menu.
+    showMainWindow();
+  });
+  tray.on('double-click', () => {
+    showMainWindow();
   });
   tray.on('right-click', () => {
     updateTray();
