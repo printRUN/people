@@ -7,6 +7,7 @@ import { ONBOARDING, QUIET_LINES } from './content.js';
 import { SetupWizard } from './setup.js';
 import { DEFAULT_STYLE, inferStyleLocally, normalizeStyle } from './style-lab.js';
 import { applyStyleToUI } from './style-visuals.js';
+import { selectIdleAction } from './idle-actions.js';
 
 const params = new URLSearchParams(window.location.search);
 const staticMode = params.get('static') === '1';
@@ -86,6 +87,10 @@ class PetApp {
     this.drag = null;
     this.dragging = false;
     this.schedulerTimer = null;
+    this.idleActionTimer = null;
+    this.nextIdleActionAt = 0;
+    this.recentIdleActions = [];
+    this.idleSteamUntil = 0;
     this.idlePollTimer = null;
     this.gazeTimer = null;
     this.heartbeatTimer = null;
@@ -689,6 +694,82 @@ class PetApp {
     if (this.schedulerTimer || this.staticMode) return;
     this.startupProtectUntil = Date.now() + 2500;
     this.schedulerTimer = window.setInterval(() => this.tick(), 1000);
+    this.startIdleActions();
+  }
+
+  startIdleActions() {
+    if (this.staticMode || this.idleActionTimer) return;
+    this.nextIdleActionAt = Date.now() + randomBetween(7000, 12000);
+    this.idleActionTimer = window.setInterval(() => this.maybeIdleAction(), 2600);
+  }
+
+  maybeIdleAction() {
+    if (!this.mind || this.staticMode) return;
+    const now = Date.now();
+    if (now < this.nextIdleActionAt) return;
+    if (
+      this.onboardingActive ||
+      this.setupActive ||
+      this.overlayOpen ||
+      this.quickChatOpen ||
+      this.quietActive ||
+      this.dragging ||
+      this.responding ||
+      this.chatBusy ||
+      !this.windowVisible ||
+      this.ui?.isBubbleBusy() ||
+      this.expressionHoldUntil > now ||
+      this.idleSeconds > 300
+    ) {
+      return;
+    }
+    const action = selectIdleAction({
+      hour: new Date().getHours(),
+      energy: this.mind.state.needs?.energy,
+      species: this.mind.state.style?.species || 'human',
+      recent: this.recentIdleActions,
+    });
+    this.playIdleAction(action);
+    this.nextIdleActionAt = now + randomBetween(9000, 18000);
+  }
+
+  playIdleAction(action) {
+    if (!action || this.staticMode) return;
+    const duration = Math.max(900, Number(action.duration) || 1800);
+    this.recentIdleActions.push(action.id);
+    this.recentIdleActions = this.recentIdleActions.slice(-6);
+    this.lastIdleActionAt = Date.now();
+    this.setTemporaryExpression(action.expression || 'soft', duration + 500);
+    this.ui.setGesture(action.id, duration);
+    if (action.gaze) {
+      this.lastGazeMoveAt = Date.now() + duration + 1500;
+      this.ui.character.setGaze(action.gaze.x, action.gaze.y);
+      window.setTimeout(() => {
+        if (!this.overlayOpen && !this.dragging) this.ui.lookCenter();
+      }, duration + 120);
+    }
+    if (action.steam) {
+      this.idleSteamUntil = Date.now() + duration + 1200;
+      this.ui.setSteam(true);
+    }
+    if (action.particles) {
+      this.ui.spawnParticles(action.particles, action.particleCount || 4);
+    }
+    if (action.nudge) this.ui.character.nudge();
+    if (
+      action.line &&
+      action.sayChance &&
+      Math.random() < action.sayChance &&
+      this.mind.state.settings.thoughtsAloud &&
+      !this.ui.isBubbleBusy()
+    ) {
+      this.ui.showBubble({
+        text: action.line,
+        autoHideMs: 4800,
+        source: 'idle-action',
+        emotion: action.expression || 'soft',
+      });
+    }
   }
 
   tick() {
@@ -746,7 +827,10 @@ class PetApp {
 
   updateTeaSteam() {
     if (!this.ui) return;
-    if (this.lastTeaAt && Date.now() - this.lastTeaAt < 180000) {
+    if (
+      (this.lastTeaAt && Date.now() - this.lastTeaAt < 180000) ||
+      (this.idleSteamUntil && Date.now() < this.idleSteamUntil)
+    ) {
       this.ui.setSteam(true);
     } else {
       this.ui.setSteam(false);

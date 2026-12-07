@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Mind, createInitialState, dateKey } from '../renderer/js/mind.js';
 import {
   buildStylePrompt,
@@ -12,6 +13,11 @@ import {
   learnSpeechStyle,
   shapeReplyForStyle,
 } from '../renderer/js/speech-style.js';
+import {
+  IDLE_ACTIONS,
+  idleWindowForHour,
+  selectIdleAction,
+} from '../renderer/js/idle-actions.js';
 
 const t0 = new Date('2026-12-04T10:00:00+08:00');
 const state = createInitialState(t0);
@@ -222,5 +228,40 @@ oldChatState.conversation = [
 ];
 const oldChatMind = new Mind(oldChatState, t0);
 assert.equal(oldChatMind.getSnapshot(t0).chatStyle.samples, 2);
+
+// There is a broad library of local self-idle actions, weighted by time of day,
+// energy and the pet's own form. None of them call a model.
+assert.ok(IDLE_ACTIONS.length >= 30);
+assert.equal(new Set(IDLE_ACTIONS.map((action) => action.id)).size, IDLE_ACTIONS.length);
+const sceneCss = readFileSync(new URL('../renderer/styles/scene.css', import.meta.url), 'utf8');
+for (const action of IDLE_ACTIONS) {
+  assert.ok(sceneCss.includes(`data-gesture="${action.id}"`), `${action.id} needs CSS`);
+}
+assert.equal(idleWindowForHour(8), 'morning');
+assert.equal(idleWindowForHour(13), 'day');
+assert.equal(idleWindowForHour(19), 'evening');
+assert.equal(idleWindowForHour(2), 'night');
+for (let i = 0; i < 40; i += 1) {
+  const action = selectIdleAction({
+    hour: 2,
+    energy: 18,
+    species: 'human',
+    recent: IDLE_ACTIONS.slice(0, 5).map((item) => item.id),
+  });
+  assert.ok(action && action.id);
+  assert.ok(!action.forms || action.forms.includes('human'));
+  assert.ok(!action.windows || action.windows.includes('night'));
+}
+for (let i = 0; i < 40; i += 1) {
+  const action = selectIdleAction({
+    hour: 12,
+    energy: 80,
+    species: 'cat',
+    recent: [],
+  });
+  assert.ok(action && action.id);
+  assert.ok(!action.forms || action.forms.includes('cat'));
+}
+assert.ok(IDLE_ACTIONS.find((action) => action.id === 'ear-twitch')?.forms.includes('cat'));
 
 console.log('mind tests passed');

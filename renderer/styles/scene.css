@@ -682,3 +682,398 @@
     animation: none;
   }
 }
+
+/* ── idle gestures ────────────────────────────────────────── */
+.app[data-gesture="stretch"] #arm-left {
+  --gesture-arm-rotate: -31deg;
+  --gesture-arm-y: -4px;
+  animation: idleArm 2.1s var(--ease-out) 1;
+}
+.app[data-gesture="stretch"] #arm-right {
+  --gesture-arm-rotate: 31deg;
+  --gesture-arm-y: -4px;
+  animation: idleArm 2.1s var(--ease-out) 1;
+}
+.app[data-gesture="stretch"] #body-group {
+  --gesture-body-scale: 1.018;
+  --gesture-body-y: -2px;
+  animation: idleBody 2.1s var(--ease-out) 1;
+}
+
+.app[data-gesture="yawn"] #head-group {
+  --gesture-head-rotate: -3.5deg;
+  --gesture-head-y: -2px;
+  animation: idleHead 2.4s ease-in-out 1;
+}
+.app[data-gesture="yawn"] .mouth-open {
+  opacity: 1;
+}
+.app[data-gesture="yawn"] .zzz,
+.app[data-gesture="doze"] .zzz {
+  opacity: 0.86;
+}
+
+.app[data-gesture="look-left"] #head-group {
+  --gesture-head-rotate: -3.5deg;
+  --gesture-head-y: 1px;
+  animation: idleHead 2s ease-in-out 1;
+}
+.app[data-gesture="look-right"] #head-group {
+  --gesture-head-rotate: 3.5deg;
+  --gesture-head-y: 1px;
+  animation: idleHead 2s ease-in-out 1;
+}
+.app[data-gesture="look-up"] #head-group,
+.app[data-gesture="stretch-neck"] #head-group {
+  --gesture-head-rotate: 0deg;
+  --gesture-head-y: -3px;
+  animation: idleHead 2.1s ease-in-out 1;
+}
+
+.app[data-gesture="tidy-hair"] #arm-right {
+  --gesture-arm-rotate: -49deg;
+  --gesture-arm-y: -3px;
+  animation: idleArm 1.8s ease-in-out 1;
+}
+.app[data-gesture="tidy-hair"] #head-group {
+  --gesture-head-rotate: 3deg;
+  --gesture-head-y: 1px;
+  animation: idleHead 1.8s ease-in-out 1;
+}
+
+.app[data-gesture="fix-scarf"] #arm-left {
+  --gesture-arm-rotate: 20deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 1.8s ease-in-out 1;
+}
+.app[data-gesture="fix-scarf"] #arm-right {
+  --gesture-arm-rotate: -20deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 1.8s ease-in-out 1;
+}
+.app[data-gesture="fix-scarf"] #scarf-tail,
+.app[data-gesture="adjust-sleeve"] #scarf-tail {
+  animation: idleScarf 1.8s ease-in-out 1;
+}
+
+.app[data-gesture="swing-legs"] #leg-left {
+  --gesture-leg-rotate: -4.5deg;
+  animation: idleLeg 2.4s ease-in-out infinite;
+}
+.app[data-gesture="swing-legs"] #leg-right {
+  --gesture-leg-rotate: 4.5deg;
+  animation: idleLeg 2.4s ease-in-out 0.22s infinite;
+}
+.app[data-gesture="tap-foot"] #leg-right {
+  --gesture-leg-rotate: 5.5deg;
+  animation: idleLeg 0.38s ease-in-out 0.5s 4;
+}
+
+.app[data-gesture="sip-tea"] #arm-right {
+  --gesture-arm-rotate: -37deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 2.2s ease-in-out 1;
+}
+.app[data-gesture="sip-tea"] #head-group,
+.app[data-gesture="look-cup"] #head-group {
+  --gesture-head-rotate: -2deg;
+  --gesture-head-y: 2px;
+  animation: idleHead 2.2s ease-in-out 1;
+}
+
+.app[data-gesture="water-bean"] #arm-right {
+  --gesture-arm-rotate: 19deg;
+  --gesture-arm-y: -1px;
+  animation: idleArm 2.2s ease-in-out 1;
+}
+.app[data-gesture="water-bean"] #head-group,
+.app[data-gesture="look-sprout"] #head-group {
+  --gesture-head-rotate: 3.5deg;
+  --gesture-head-y: 1px;
+  animation: idleHead 2.2s ease-in-out 1;
+}
+
+.app[data-gesture="read-page"] #head-group,
+.app[data-gesture="chin-rest"] #head-group {
+  --gesture-head-rotate: -1deg;
+  --gesture-head-y: 3px;
+  animation: idleHead 2.8s ease-in-out 1;
+}
+.app[data-gesture="read-page"] #arm-left,
+.app[data-gesture="read-page"] #arm-right {
+  --gesture-arm-rotate: 14deg;
+  --gesture-arm-y: 2px;
+  animation: idleArm 2.8s ease-in-out 1;
+}
+
+.app[data-gesture="daydream"] #head-group {
+  --gesture-head-rotate: 4deg;
+  --gesture-head-y: -1px;
+  animation: idleHead 2.8s ease-in-out 1;
+}
+.app[data-gesture="daydream"] #body-group {
+  --gesture-body-rotate: 1deg;
+  --gesture-body-y: -1px;
+  animation: idleBody 2.8s ease-in-out 1;
+}
+
+.app[data-gesture="hum"] #body-group {
+  --gesture-body-rotate: 1.8deg;
+  --gesture-body-y: -1px;
+  animation: idleBody 2.4s ease-in-out 2;
+}
+.app[data-gesture="hum"] #scarf-tail,
+.app[data-gesture="lean-back"] #scarf-tail {
+  animation: idleScarf 2.4s ease-in-out 1;
+}
+
+.app[data-gesture="doze"] #head-group {
+  --gesture-head-rotate: -1.5deg;
+  --gesture-head-y: 4px;
+  animation: idleHead 3s ease-in-out 1;
+}
+.app[data-gesture="doze"] #body-group {
+  --gesture-body-y: 1px;
+  animation: idleBody 3s ease-in-out 1;
+}
+
+.app[data-gesture="ear-twitch"] #ear-left,
+.app[data-gesture="ear-twitch"] #ear-right {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: idleEar 1.2s ease-in-out 1;
+}
+.app[data-gesture="ear-twitch"] #ear-right {
+  animation-delay: 0.08s;
+}
+
+.app[data-gesture="sniff"] #head-group {
+  --gesture-head-rotate: 0deg;
+  --gesture-head-y: 2px;
+  animation: idleHead 1.7s ease-in-out 1;
+}
+.app[data-gesture="sniff"] #nose {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: idleNose 1.7s ease-in-out 1;
+}
+
+.app[data-gesture="sneeze"] #body-group {
+  animation: idleShiver 0.28s ease-in-out 3;
+}
+.app[data-gesture="sneeze"] #head-group {
+  --gesture-head-rotate: -4deg;
+  --gesture-head-y: 2px;
+  animation: idleHead 0.9s ease-in-out 1;
+}
+
+.app[data-gesture="hug-knees"] #arm-left {
+  --gesture-arm-rotate: 25deg;
+  --gesture-arm-y: 2px;
+  animation: idleArm 2.6s ease-in-out 1;
+}
+.app[data-gesture="hug-knees"] #arm-right {
+  --gesture-arm-rotate: -25deg;
+  --gesture-arm-y: 2px;
+  animation: idleArm 2.6s ease-in-out 1;
+}
+.app[data-gesture="hug-knees"] #body-group {
+  --gesture-body-scale: 0.988;
+  --gesture-body-y: 2px;
+  animation: idleBody 2.6s ease-in-out 1;
+}
+
+.app[data-gesture="count-leaves"] #arm-right {
+  --gesture-arm-rotate: -33deg;
+  --gesture-arm-y: -4px;
+  animation: idleArm 2.3s ease-in-out 1;
+}
+.app[data-gesture="count-leaves"] #head-group {
+  --gesture-head-rotate: 2deg;
+  --gesture-head-y: -1px;
+  animation: idleHead 2.3s ease-in-out 1;
+}
+
+.app[data-gesture="lean-back"] #body-group {
+  --gesture-body-rotate: -2.2deg;
+  --gesture-body-y: 1px;
+  animation: idleBody 2.4s ease-in-out 1;
+}
+.app[data-gesture="lean-back"] #head-group {
+  --gesture-head-rotate: -2deg;
+  --gesture-head-y: 1px;
+  animation: idleHead 2.4s ease-in-out 1;
+}
+
+.app[data-gesture="shiver"] #body-group {
+  animation: idleShiver 0.38s ease-in-out 4;
+}
+.app[data-gesture="shiver"] #head-inner {
+  animation: idleShiver 0.38s ease-in-out 4;
+}
+
+.app[data-gesture="tilt-head"] #head-group {
+  --gesture-head-rotate: 6deg;
+  --gesture-head-y: 1px;
+  animation: idleHead 1.9s ease-in-out 1;
+}
+
+.app[data-gesture="small-wave"] #arm-right {
+  --gesture-arm-rotate: -24deg;
+  --gesture-arm-y: -3px;
+  animation: idleArm 0.55s ease-in-out 3;
+}
+
+.app[data-gesture="sigh"] #body-group {
+  --gesture-body-y: 3px;
+  --gesture-body-scale: 0.992;
+  animation: idleBody 2.2s ease-in-out 1;
+}
+.app[data-gesture="sigh"] #head-group {
+  --gesture-head-rotate: -1deg;
+  --gesture-head-y: 3px;
+  animation: idleHead 2.2s ease-in-out 1;
+}
+
+.app[data-gesture="pat-cushion"] #arm-left {
+  --gesture-arm-rotate: 8deg;
+  --gesture-arm-y: 3px;
+  animation: idleArm 1.9s ease-in-out 2;
+}
+.app[data-gesture="pat-cushion"] #arm-right {
+  --gesture-arm-rotate: -8deg;
+  --gesture-arm-y: 3px;
+  animation: idleArm 1.9s ease-in-out 2;
+}
+
+.app[data-gesture="adjust-sleeve"] #arm-left {
+  --gesture-arm-rotate: 15deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 1.8s ease-in-out 1;
+}
+.app[data-gesture="adjust-sleeve"] #arm-right {
+  --gesture-arm-rotate: -15deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 1.8s ease-in-out 1;
+}
+
+.app[data-gesture="fidget"] #arm-left {
+  --gesture-arm-rotate: 9deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 0.64s ease-in-out 3;
+}
+.app[data-gesture="fidget"] #arm-right {
+  --gesture-arm-rotate: -9deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 0.64s ease-in-out 0.16s 3;
+}
+
+.app[data-gesture="chin-rest"] #arm-right {
+  --gesture-arm-rotate: -44deg;
+  --gesture-arm-y: -3px;
+  animation: idleArm 2.5s ease-in-out 1;
+}
+
+.app[data-gesture="drum-fingers"] #arm-left {
+  --gesture-arm-rotate: 12deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 0.48s ease-in-out 4;
+}
+.app[data-gesture="drum-fingers"] #arm-right {
+  --gesture-arm-rotate: -12deg;
+  --gesture-arm-y: 1px;
+  animation: idleArm 0.48s ease-in-out 0.12s 4;
+}
+
+@keyframes idleArm {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  42%,
+  66% {
+    transform: rotate(var(--gesture-arm-rotate, -16deg)) translateY(var(--gesture-arm-y, -2px));
+  }
+}
+
+@keyframes idleHead {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  36%,
+  68% {
+    transform: rotate(var(--gesture-head-rotate, 3deg)) translateY(var(--gesture-head-y, 1px));
+  }
+}
+
+@keyframes idleBody {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scaleY(1);
+  }
+  42%,
+  68% {
+    transform: translateY(var(--gesture-body-y, 0)) rotate(var(--gesture-body-rotate, 0deg)) scaleY(var(--gesture-body-scale, 1));
+  }
+}
+
+@keyframes idleLeg {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(var(--gesture-leg-rotate, 4deg));
+  }
+}
+
+@keyframes idleScarf {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(4deg);
+  }
+  70% {
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes idleEar {
+  0%,
+  100% {
+    transform: rotate(0deg) scaleY(1);
+  }
+  25% {
+    transform: rotate(-8deg) scaleY(0.92);
+  }
+  55% {
+    transform: rotate(7deg) scaleY(1.04);
+  }
+}
+
+@keyframes idleNose {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  45%,
+  70% {
+    transform: translateY(1px) scale(1.12);
+  }
+}
+
+@keyframes idleShiver {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+  25% {
+    transform: translateX(-1.4px) rotate(-0.7deg);
+  }
+  65% {
+    transform: translateX(1.4px) rotate(0.7deg);
+  }
+}
