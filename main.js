@@ -223,6 +223,16 @@ function createWindow() {
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     startupLog(`render-process-gone reason=${details?.reason} exitCode=${details?.exitCode}`);
+    if (!screenshotPath && details?.reason === 'crashed') {
+      try {
+        dialog.showErrorBox(
+          '阿念渲染进程崩溃',
+          '桌宠页面没有成功渲染。请关掉这个进程，再双击启动阿念.bat。',
+        );
+      } catch {
+        // Ignore dialog errors.
+      }
+    }
   });
 
   mainWindow.webContents.on('preload-error', (_event, preloadPath, error) => {

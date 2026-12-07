@@ -76,12 +76,18 @@ goto :launch_portable
 
 :launch_dev_runtime
 set "CHOSEN_RUNTIME=%CD%\node_modules\electron\dist\electron.exe"
+set "CHOSEN_DIST=%CD%\node_modules\electron\dist"
 echo [%DATE% %TIME%] using dev runtime>> "%LAUNCHER_LOG%" 2>nul
+rem Some archive tools extract Electron as Low integrity, which prevents
+rem Chromium from writing its profile and makes the renderer crash.
+icacls "%CHOSEN_DIST%" /setintegritylevel "(OI)(CI)Medium" /T /C >nul 2>&1
 goto :start_app
 
 :launch_portable
 set "CHOSEN_RUNTIME=%RUNTIME_EXE%"
+set "CHOSEN_DIST=%RUNTIME_DIR%"
 echo [%DATE% %TIME%] using portable runtime>> "%LAUNCHER_LOG%" 2>nul
+icacls "%CHOSEN_DIST%" /setintegritylevel "(OI)(CI)Medium" /T /C >nul 2>&1
 goto :start_app
 
 :start_app
