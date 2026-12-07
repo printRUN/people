@@ -20,6 +20,7 @@ const nativeApi = window.petAPI;
 const api = nativeApi || {
   isElectron: false,
   setIgnoreMouse: () => {},
+  setSetupMode: () => {},
   dragStart: () => {},
   dragMove: () => {},
   dragEnd: () => {},
@@ -268,6 +269,7 @@ class PetApp {
     this.ui.app.classList.add('setup-active');
     this.ui.hideBubble();
     this.ui.setNear(false);
+    this.api.setSetupMode?.(true);
     this.setWindowInteractive(true);
     try {
       this.api.focusWindow?.();
@@ -298,6 +300,7 @@ class PetApp {
     this.setupWizard = null;
     this.setupActive = false;
     this.ui.app.classList.remove('setup-active');
+    this.api.setSetupMode?.(false);
     this.mind.state.style = normalizeStyle(DEFAULT_STYLE, DEFAULT_STYLE.quiz);
     this.mind.state.petName = '阿念';
     this.mind.state.flags.simpleMode = true;
@@ -386,6 +389,7 @@ class PetApp {
     this.setupWizard?.destroy();
     this.setupWizard = null;
     this.ui.app.classList.remove('setup-active');
+    this.api.setSetupMode?.(false);
     this.setWindowInteractive(false);
     this.refreshSnapshot();
   }
@@ -926,6 +930,11 @@ class PetApp {
 
   evaluatePointerState() {
     if (this.staticMode) return;
+    if (this.setupActive) {
+      this.setWindowInteractive(true);
+      this.ui.setNear(false);
+      return;
+    }
     if (this.ui.isOverlayOpen) {
       this.setWindowInteractive(true);
       this.ui.setNear(false);
@@ -982,7 +991,7 @@ class PetApp {
   }
 
   onMouseLeave() {
-    if (this.staticMode || this.dragging || this.ui?.isOverlayOpen) return;
+    if (this.staticMode || this.dragging || this.ui?.isOverlayOpen || this.setupActive) return;
     this.ui?.setNear(false);
     this.nearGraceUntil = 0;
     window.clearTimeout(this.recheckTimer);

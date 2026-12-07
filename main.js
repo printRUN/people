@@ -72,6 +72,7 @@ let tray = null;
 let isQuitting = false;
 let dragSession = null;
 let alwaysOnTop = true;
+let setupMode = false;
 let petName = '阿念';
 
 function getBoundsFile() {
@@ -206,7 +207,7 @@ function createWindow() {
       mainWindow.showInactive();
       return;
     }
-    makeWindowClickThrough(true);
+    makeWindowClickThrough(!setupMode);
     mainWindow.showInactive();
   });
 
@@ -483,6 +484,12 @@ function registerIpc() {
 
   ipcMain.on('window:ignore-mouse', (_event, ignore) => {
     makeWindowClickThrough(Boolean(ignore));
+  });
+
+  ipcMain.on('window:setup-mode', (_event, active) => {
+    setupMode = Boolean(active);
+    // While a full-window setup screen is open, every pixel must be clickable.
+    makeWindowClickThrough(!setupMode);
   });
 
   ipcMain.on('drag:start', () => {

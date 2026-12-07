@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('petAPI', {
   clearState: () => ipcRenderer.invoke('state:clear'),
 
   setIgnoreMouse: (ignore) => ipcRenderer.send('window:ignore-mouse', ignore),
+  setSetupMode: (active) => ipcRenderer.send('window:setup-mode', active),
   dragStart: () => ipcRenderer.send('drag:start'),
   dragMove: (x, y) => ipcRenderer.send('drag:move', { x, y }),
   dragEnd: () => ipcRenderer.send('drag:end'),
