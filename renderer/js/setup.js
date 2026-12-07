@@ -58,6 +58,10 @@ function esc(value) {
     .replaceAll("'", '&#39;');
 }
 
+function formatTokens(value) {
+  return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
+}
+
 function providerOf(id) {
   return PROVIDERS.find((provider) => provider.id === id) || PROVIDERS[0];
 }
@@ -84,6 +88,7 @@ export class SetupWizard {
     onCancel,
     onExit,
     onAIConfigured,
+    onTokenUsage,
   } = {}) {
     this.container = container;
     this.api = api;
@@ -97,6 +102,7 @@ export class SetupWizard {
     this.onCancel = onCancel;
     this.onExit = onExit;
     this.onAIConfigured = onAIConfigured;
+    this.onTokenUsage = onTokenUsage;
 
     this.step = 'ai';
     this.aiError = '';
@@ -109,6 +115,7 @@ export class SetupWizard {
     this.answers = answersFromOptions(existingStyle?.quiz || defaultAnswers());
     this.generatedStyle = existingStyle || null;
     this.generationNote = '';
+    this.generatedUsage = null;
     this.providerId = this.config?.providerId || 'deepseek';
     this.aiDraft = {
       providerId: this.providerId,
@@ -496,13 +503,26 @@ export class SetupWizard {
           </div>
         </div>
 
+        <div class="preview-assistant">
+          <span class="preview-detail-label">它会搭把手</span>
+          <strong>${esc(style.assistant?.duty || '守着你把答应自己的小事做完。')}</strong>
+          <p>${esc(style.assistant?.offer || '')}</p>
+        </div>
+
         <div class="preview-catchphrases">
           ${(style.catchphrases || [])
             .slice(0, 3)
             .map((line) => `<span>“${esc(line)}”</span>`)
             .join('')}
         </div>
-        <p class="preview-note">这不是皮肤。它的名字、颜色、耳朵、语气、习惯和一个小打算，都会一起留下来。</p>
+        ${
+          this.generatedUsage
+            ? `<p class="preview-usage">这一顿吃了 <strong>${formatTokens(
+                this.generatedUsage.total,
+              )}</strong> 粒米（${formatTokens(this.generatedUsage.total)} tokens）</p>`
+            : ''
+        }
+        <p class="preview-note">这不是皮肤。它的名字、颜色、耳朵、语气、习惯、小打算和搭把手的方式，都会一起留下来。</p>
       </div>
       <footer class="setup-footer setup-footer-sticky">
         <button class="setup-primary" type="button" data-action="accept">就是它了</button>
@@ -711,6 +731,7 @@ export class SetupWizard {
       this.aiError = '';
       this.busy = false;
       this.onAIConfigured?.(result.config);
+      if (result.usage) this.onTokenUsage?.({ usage: result.usage, kind: 'config-test' });
       if (this.mode === 'ai') {
         this.onComplete?.({
           mode: 'ai',
@@ -759,9 +780,11 @@ export class SetupWizard {
         return this.api.aiComplete(payload);
       },
     });
+    if (result.usage) this.onTokenUsage?.({ usage: result.usage, kind: 'style' });
     if (this.destroyed) return;
     this.stopStatusTimer();
     this.generatedStyle = result.style;
+    this.generatedUsage = result.usage || null;
     this.generationNote =
       result.source === 'local'
         ? `模型这次没接上：${String(result.error || '').replace(/[。！？!?]+$/g, '')}。先用一套本地风格给你，可以再试试。`

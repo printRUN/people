@@ -290,6 +290,7 @@ class PetApp {
         this.aiConfig = config;
         this.ui.setAIInfo(config);
       },
+      onTokenUsage: (payload) => this.recordAIUsage(payload?.usage, payload?.kind),
       onComplete: (result) => this.handleSetupComplete(result),
       onCancel: () => this.handleSetupCancel(),
       onExit: () => this.api.quit(),
@@ -405,7 +406,7 @@ class PetApp {
     this.openSetupWizard({ mode, required: false });
   }
 
-  handlePanelAction(action) {
+  handlePanelAction(action, id) {
     if (action === 'edit-ai') {
       this.openSettingsSetup('ai');
       return;
@@ -418,10 +419,26 @@ class PetApp {
       this.openSettingsSetup('redefine');
       return;
     }
+    if (action === 'routine-done') {
+      this.completeUserRoutine(id);
+      return;
+    }
+    if (action === 'routine-remove') {
+      this.removeUserRoutine(id);
+      return;
+    }
     if (action === 'quit') {
       this.flushSave();
       this.api.quit();
     }
+  }
+
+  recordAIUsage(usage, kind) {
+    if (!this.mind) return;
+    const recorded = this.mind.recordAIUsage(usage, kind, new Date());
+    if (!recorded) return;
+    this.refreshSnapshot();
+    this.scheduleSave(0);
   }
 
   /* ── boot helpers ──────────────────────────────────────── */
@@ -1284,6 +1301,15 @@ class PetApp {
       case 'panel-remove-habit':
         this.removeHabit(event.id);
         break;
+      case 'panel-add-routine':
+        this.addUserRoutine(event.title, event.time);
+        break;
+      case 'panel-complete-routine':
+        this.completeUserRoutine(event.id);
+        break;
+      case 'panel-remove-routine':
+        this.removeUserRoutine(event.id);
+        break;
       case 'setting-change':
         this.changeSetting(event.key, event.value);
         break;
@@ -1775,6 +1801,48 @@ class PetApp {
       this.ui.refreshMind(this.snapshot);
       this.scheduleSave(0);
     }
+  }
+
+  addUserRoutine(title, time) {
+    const result = this.mind.addUserRoutine({ title, time }, new Date());
+    this.ui.showPanelToast(result.text);
+    if (!result.ok) return;
+    this.sound.play('warm');
+    this.refreshSnapshot();
+    this.ui.refreshMind(this.snapshot);
+    this.scheduleSave(0);
+  }
+
+  removeUserRoutine(id) {
+    if (!id) return;
+    if (this.mind.removeUserRoutine(id)) {
+      this.ui.showPanelToast('好。这件事我不再替你记着了。');
+      this.refreshSnapshot();
+      this.ui.refreshMind(this.snapshot);
+      this.scheduleSave(0);
+    }
+  }
+
+  completeUserRoutine(id) {
+    if (!id) return;
+    const result = this.mind.completeUserRoutine(id, new Date());
+    if (!result.ok) {
+      this.ui.showPanelToast(result.text);
+      return;
+    }
+    this.setTemporaryExpression(result.emotion || 'happy', 3600);
+    this.ui.setGesture(result.gesture || 'nod', 900);
+    this.ui.spawnParticles('motes', 6);
+    this.sound.play('warm');
+    this.ui.showBubble({
+      text: result.text,
+      autoHideMs: 9000,
+      source: 'routine-done',
+      emotion: result.emotion || 'happy',
+    });
+    this.refreshSnapshot();
+    this.ui.refreshMind(this.snapshot);
+    this.scheduleSave(0);
   }
 
   async changeSetting(key, value) {

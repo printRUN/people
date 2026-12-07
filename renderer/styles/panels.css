@@ -2172,3 +2172,224 @@
     padding: 7px 6px;
   }
 }
+
+/* Assistant routines and AI usage */
+.assistant-section {
+  padding-bottom: 2px;
+}
+
+.assistant-duty-card {
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--style-accent, #bc6248) 16%, transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--style-accent-soft, #e4c382) 13%, rgba(255, 252, 246, 0.42));
+}
+
+.assistant-duty-label {
+  display: block;
+  color: var(--ink-faint);
+  font-size: 7.5px;
+  letter-spacing: 0.1em;
+}
+
+.assistant-duty-card p {
+  margin: 5px 0 4px;
+  color: #574536;
+  font-family: var(--font-quote);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.assistant-duty-offer {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 8px;
+  line-height: 1.55;
+}
+
+.routine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.routine-row {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) auto 13px;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 7px 7px 8px;
+  border: 1px solid rgba(101, 78, 55, 0.1);
+  border-radius: 11px;
+  background: rgba(255, 252, 246, 0.42);
+}
+
+.routine-row.is-done {
+  opacity: 0.66;
+}
+
+.routine-time {
+  color: color-mix(in srgb, var(--style-accent, #bc6248) 78%, #6b513d);
+  font-family: Georgia, serif;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.routine-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.routine-main strong {
+  overflow: hidden;
+  color: #4c3b2f;
+  font-size: 9.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routine-main span {
+  overflow: hidden;
+  color: var(--ink-faint);
+  font-size: 7.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routine-done {
+  padding: 3px 6px;
+  border: 1px solid rgba(111, 125, 92, 0.18);
+  border-radius: 6px;
+  background: rgba(111, 125, 92, 0.07);
+  color: #697954;
+  font-size: 7.5px;
+  white-space: nowrap;
+}
+
+.routine-done:hover:not(:disabled) {
+  background: rgba(111, 125, 92, 0.14);
+}
+
+.routine-done:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.routine-remove {
+  color: rgba(122, 91, 71, 0.4);
+  font-size: 13px;
+  line-height: 1;
+  padding: 1px;
+}
+
+.routine-remove:hover {
+  color: #9a5342;
+}
+
+.routine-empty {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: 8px;
+  line-height: 1.6;
+}
+
+.routine-add-wrap {
+  margin-top: 8px;
+}
+
+.routine-add-trigger {
+  color: var(--rust);
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+}
+
+.routine-add-trigger:hover {
+  color: var(--rust-deep);
+}
+
+.routine-form {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px dashed rgba(101, 78, 55, 0.14);
+  border-radius: 11px;
+  background: rgba(255, 252, 246, 0.35);
+}
+
+.routine-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 78px;
+  gap: 6px;
+}
+
+.routine-input,
+.routine-time-input {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(101, 78, 55, 0.14);
+  border-radius: 7px;
+  background: rgba(255, 252, 246, 0.72);
+  color: var(--ink);
+  font-size: 9px;
+}
+
+.routine-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.routine-form-hint {
+  color: var(--ink-faint);
+  font-size: 7px;
+  line-height: 1.45;
+}
+
+.routine-form .btn {
+  min-height: 24px;
+  padding: 3px 8px;
+  font-size: 8px;
+}
+
+.habit-source.is-assist {
+  background: rgba(111, 125, 92, 0.1);
+  color: #62724f;
+}
+
+.ai-usage {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: rgba(232, 196, 126, 0.12);
+  color: #765b3e;
+  font-size: 8px;
+}
+
+.ai-usage strong {
+  color: color-mix(in srgb, var(--style-accent, #bc6248) 76%, #503c2f);
+  font-family: Georgia, serif;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ai-usage.is-empty {
+  justify-content: flex-start;
+  color: var(--ink-faint);
+  line-height: 1.5;
+}
+
+.ai-usage-total {
+  margin-top: 3px;
+  padding: 0 7px;
+  color: var(--ink-faint);
+  font-size: 7px;
+}

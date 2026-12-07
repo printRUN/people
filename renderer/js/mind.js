@@ -173,6 +173,20 @@ function freshDefaults(now) {
       lastDone: null,
     })),
     habitLog: {},
+    userRoutines: [],
+    aiUsage: {
+      date: dateKey(now),
+      todayTokens: 0,
+      todayPrompt: 0,
+      todayCompletion: 0,
+      todayCalls: 0,
+      totalTokens: 0,
+      totalPrompt: 0,
+      totalCompletion: 0,
+      totalCalls: 0,
+      lastAt: null,
+      lastKind: null,
+    },
     intentions: [],
     questionHistory: [],
     askedQuestionIds: [],
@@ -348,6 +362,28 @@ function normalizeState(raw, now) {
     raw.habitLog && typeof raw.habitLog === 'object' && !Array.isArray(raw.habitLog)
       ? raw.habitLog
       : {};
+
+  merged.userRoutines = Array.isArray(raw.userRoutines)
+    ? raw.userRoutines
+        .filter((routine) => routine && typeof routine === 'object')
+        .map((routine) => ({
+          ...routine,
+          title: String(routine.title || '').slice(0, 24),
+          time: String(routine.time || '09:00'),
+          lastDoneDate: routine.lastDoneDate || null,
+          linkedHabitId: routine.linkedHabitId || null,
+        }))
+    : [];
+
+  const usageDefaults = freshDefaults(now).aiUsage;
+  merged.aiUsage = { ...usageDefaults, ...(raw.aiUsage && typeof raw.aiUsage === 'object' ? raw.aiUsage : {}) };
+  if (merged.aiUsage.date !== dateKey(now)) {
+    merged.aiUsage.date = dateKey(now);
+    merged.aiUsage.todayTokens = 0;
+    merged.aiUsage.todayPrompt = 0;
+    merged.aiUsage.todayCompletion = 0;
+    merged.aiUsage.todayCalls = 0;
+  }
 
   merged.intentions = Array.isArray(raw.intentions)
     ? raw.intentions
@@ -558,6 +594,13 @@ export class Mind {
       this.state.highlights = [];
     }
     this.state.dayStats.date = today;
+    if (this.state.aiUsage && this.state.aiUsage.date !== today) {
+      this.state.aiUsage.date = today;
+      this.state.aiUsage.todayTokens = 0;
+      this.state.aiUsage.todayPrompt = 0;
+      this.state.aiUsage.todayCompletion = 0;
+      this.state.aiUsage.todayCalls = 0;
+    }
   }
 
   _writeDiary(stats, now) {
@@ -1276,6 +1319,17 @@ export class Mind {
       }
     }
 
+    const assistant = this.getAssistant();
+    for (const habit of this.state.habits) {
+      if (habit.source !== 'assist') continue;
+      const routine = this.state.userRoutines.find(
+        (item) => item.linkedHabitId === habit.id,
+      );
+      if (routine) {
+        habit.inviteLine = `${assistant.checkIn}\n${assistant.duty} 你说过想「${routine.title}」，我陪你一起。`;
+      }
+    }
+
     const activeCount = this.state.intentions.filter((intention) => intention.status === 'active').length;
     if (style.intention && activeCount < 2) {
       const customIntention = this._makeStyleIntention(now);
@@ -1619,6 +1673,10 @@ export class Mind {
     this.state.pendingHabitId = null;
     this.state.stats.sharedHabits += 1;
     this.state.dayStats.sharedHabits += 1;
+    const linkedRoutine = this.state.userRoutines.find(
+      (routine) => routine.linkedHabitId === habit.id,
+    );
+    if (linkedRoutine) linkedRoutine.lastDoneDate = today;
     this.state.affinity = clamp(this.state.affinity + 1.1, 0, 100);
     this.state.needs.social = clamp(this.state.needs.social + 4, 0, 100);
     this._remember(`我${habit.title}的时候，你在旁边。`, 'shared', now);
@@ -1704,6 +1762,138 @@ export class Mind {
       intention.mentionedAt = iso(new Date());
       this._changed('intention-touch');
     }
+  }
+
+  getAssistant() {
+    const assistant = this.state.style?.assistant || {};
+    return {
+      duty: String(assistant.duty || '守着你把答应自己的小事慢慢做完。').slice(0, 60),
+      offer: String(assistant.offer || '不催你，我就在旁边。').slice(0, 60),
+      checkIn: String(assistant.checkIn || '到点了。要不要一起？').slice(0, 70),
+    };
+  }
+
+  recordAIUsage(usageInput, kind = 'chat', now = new Date()) {
+    const raw =
+      usageInput && typeof usageInput === 'object' && usageInput.usage
+        ? usageInput.usage
+        : usageInput;
+    if (!raw || typeof raw !== 'object') return null;
+    const prompt = Math.max(0, Number(raw.prompt_tokens ?? raw.input_tokens ?? 0) || 0);
+    const completion = Math.max(0, Number(raw.completion_tokens ?? raw.output_tokens ?? 0) || 0);
+    const total = Math.max(0, Number(raw.total_tokens ?? 0) || prompt + completion);
+    if (!total) return null;
+    const today = dateKey(now);
+    const usage = this.state.aiUsage;
+    if (usage.date !== today) {
+      usage.date = today;
+      usage.todayTokens = 0;
+      usage.todayPrompt = 0;
+      usage.todayCompletion = 0;
+      usage.todayCalls = 0;
+    }
+    usage.todayTokens += total;
+    usage.todayPrompt += prompt;
+    usage.todayCompletion += completion;
+    usage.todayCalls += 1;
+    usage.totalTokens += total;
+    usage.totalPrompt += prompt;
+    usage.totalCompletion += completion;
+    usage.totalCalls += 1;
+    usage.lastAt = iso(now);
+    usage.lastKind = String(kind || 'chat').slice(0, 24);
+    this._changed('ai-usage');
+    return { ...usage };
+  }
+
+  addUserRoutine({ title, time }, now = new Date()) {
+    const cleanTitle = String(title || '').trim().slice(0, 20);
+    if (cleanTitle.length < 2) return { ok: false, text: '再写具体一点，我才能记住。' };
+    if (this.state.userRoutines.length >= 5) {
+      return { ok: false, text: '先记五件就好，太多我会顾不过来。' };
+    }
+    if (this.state.userRoutines.some((routine) => routine.title === cleanTitle)) {
+      return { ok: false, text: '这件事我已经在替你记着了。' };
+    }
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(time || ''));
+    if (!match) return { ok: false, text: '这个时间我看不懂。' };
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour > 23 || minute > 59) return { ok: false, text: '这个时间不在一天里。' };
+    if (this.state.habits.length >= 14) return { ok: false, text: '我的小本子快写满了。' };
+
+    const assistant = this.getAssistant();
+    const routineId = uid('routine');
+    const habitId = uid('habit');
+    const normalizedTime = `${pad(hour)}:${pad(minute)}`;
+    const routine = {
+      id: routineId,
+      title: cleanTitle,
+      time: normalizedTime,
+      createdAt: iso(now),
+      lastDoneDate: null,
+      linkedHabitId: habitId,
+    };
+    const habit = {
+      id: habitId,
+      title: `陪你${cleanTitle}`.slice(0, 22),
+      time: normalizedTime,
+      window: 45,
+      icon: 'heart',
+      ritual: `到 ${normalizedTime}，它会来问问你这件小事。`,
+      invite: true,
+      autoChance: 0,
+      source: 'assist',
+      linkedRoutineId: routineId,
+      inviteLine: `${assistant.checkIn}\n${assistant.duty} 你说过想「${cleanTitle}」，我陪你一起。`,
+      sharedLine: `好。${cleanTitle}，一起。`,
+      afterLine: `今天也把「${cleanTitle}」往前挪了一点。`,
+      streak: 0,
+      best: 0,
+      createdAt: iso(now),
+      lastDone: null,
+    };
+    this.state.userRoutines.push(routine);
+    this.state.habits.push(habit);
+    this.state.dayStats.highlights.push(`你让我搭把手：${cleanTitle}。`);
+    this._remember(`你让我帮你记得「${cleanTitle}」（${normalizedTime}）。我会来问一句。`, 'user', now);
+    this._changed('routine-add');
+    return {
+      ok: true,
+      routine,
+      habit,
+      text: `好，我记住了。\n${normalizedTime}，我会来问你「${cleanTitle}」。我也有了一个陪你做的小习惯。`,
+    };
+  }
+
+  removeUserRoutine(routineId) {
+    const routine = this.state.userRoutines.find((item) => item.id === routineId);
+    if (!routine) return false;
+    this.state.userRoutines = this.state.userRoutines.filter((item) => item.id !== routineId);
+    this.state.habits = this.state.habits.filter((habit) => habit.id !== routine.linkedHabitId);
+    if (this.state.pendingHabitId === routine.linkedHabitId) this.state.pendingHabitId = null;
+    this._changed('routine-remove');
+    return true;
+  }
+
+  completeUserRoutine(routineId, now = new Date()) {
+    const routine = this.state.userRoutines.find((item) => item.id === routineId);
+    if (!routine) return { ok: false, text: '这件事我找不到了。' };
+    const today = dateKey(now);
+    if (routine.lastDoneDate === today) {
+      return { ok: false, text: '今天已经一起做过了。' };
+    }
+    const result = this.sharedHabit(routine.linkedHabitId, now);
+    if (!result) {
+      routine.lastDoneDate = today;
+      this._changed('routine-done');
+    }
+    return {
+      ok: true,
+      text: result?.text || '好，我记一笔。今天这件事算我们一起完成的。',
+      emotion: result?.emotion || 'happy',
+      gesture: result?.gesture || 'nod',
+    };
   }
 
   addHabit({ title, time }, now = new Date()) {
@@ -1836,6 +2026,21 @@ export class Mind {
       memories: this.state.memories.slice(0, 26),
       diary: this.state.diary.slice(0, 12),
       conversation: this.state.conversation.slice(-14),
+      userRoutines: (this.state.userRoutines || []).map((routine) => {
+        const habit = this.state.habits.find((item) => item.id === routine.linkedHabitId);
+        const log = this.state.habitLog[dateKey(now)]?.[routine.linkedHabitId] || null;
+        const doneToday =
+          routine.lastDoneDate === dateKey(now) ||
+          ['done', 'auto', 'shared'].includes(log?.status);
+        return {
+          ...routine,
+          doneToday,
+          linkedHabitTitle: habit?.title || '',
+          habitStatus: log?.status || null,
+        };
+      }),
+      aiUsage: { ...this.state.aiUsage },
+      assistant: this.getAssistant(),
       stats: {
         ...this.state.stats,
         answered,

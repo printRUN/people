@@ -341,6 +341,37 @@ export function answersFromOptions(partial = {}) {
   };
 }
 
+function localAssistant(answers) {
+  const voices = {
+    gentle: {
+      duty: '守着你把答应自己的小事，慢慢做完。',
+      offer: '不催你。你想开始的时候，我就在旁边。',
+      checkIn: '我就问一句：今天那件小事，要不要一起？',
+    },
+    playful: {
+      duty: '帮你记住那些容易忘、但值得做的小事。',
+      offer: '我不唠叨，最多在你桌角转两圈。',
+      checkIn: '时间到。要不要一起把它做掉，然后理直气壮地摸鱼？',
+    },
+    calm: {
+      duty: '替你留一个不慌不忙的提醒。',
+      offer: '先做一点点也算数。',
+      checkIn: '到点了。做不做由你，我只是把这件事放回桌面上。',
+    },
+    poetic: {
+      duty: '替你守住一些容易在忙乱里掉下去的小事。',
+      offer: '像窗台上的光，提醒你它还在。',
+      checkIn: '到点了。那件小事还在等你，不着急。',
+    },
+  };
+  const voice = answers.voice || 'gentle';
+  return {
+    duty: voices[voice]?.duty || voices.gentle.duty,
+    offer: voices[voice]?.offer || voices.gentle.offer,
+    checkIn: voices[voice]?.checkIn || voices.gentle.checkIn,
+  };
+}
+
 export function inferStyleLocally(answersInput, variant = 0) {
   const answers = answersFromOptions(answersInput);
   const palette = { ...(MOOD_PALETTES[answers.mood] || MOOD_PALETTES.warm) };
@@ -383,6 +414,7 @@ export function inferStyleLocally(answersInput, variant = 0) {
     palette,
     habit: localHabit(answers),
     intention: localIntention(answers),
+    assistant: localAssistant(answers),
     quiz: answers,
   };
 }
@@ -416,6 +448,11 @@ export const DEFAULT_STYLE = {
       { text: '每天给它换水', line: '今天换水的时候，水面上浮起一个很小的气泡。' },
       { text: '等它冒出一点白芽', line: '它冒芽了。就那么一点点白，像谁用铅笔轻轻点了一下。' },
     ],
+  },
+  assistant: {
+    duty: '守着你把答应自己的小事，慢慢做完。',
+    offer: '不催你。你想开始的时候，我就在旁边。',
+    checkIn: '我就问一句：今天那件小事，要不要一起？',
   },
   quiz: defaultAnswers(),
 };
@@ -477,6 +514,16 @@ function cleanIntention(raw, answers) {
   };
 }
 
+function cleanAssistant(raw, answers) {
+  const fallback = localAssistant(answers);
+  if (!raw || typeof raw !== 'object') return fallback;
+  return {
+    duty: cleanText(raw.duty, 48) || fallback.duty,
+    offer: cleanText(raw.offer, 48) || fallback.offer,
+    checkIn: cleanText(raw.checkIn, 56) || fallback.checkIn,
+  };
+}
+
 export function normalizeStyle(raw, answersInput = defaultAnswers()) {
   const answers = answersFromOptions(answersInput);
   const fallback = inferStyleLocally(answers);
@@ -507,6 +554,7 @@ export function normalizeStyle(raw, answersInput = defaultAnswers()) {
     palette,
     habit: cleanHabit(raw.habit, answers),
     intention: cleanIntention(raw.intention, answers),
+    assistant: cleanAssistant(raw.assistant, answers),
     quiz: answers,
   };
 }
@@ -546,6 +594,7 @@ export function buildStylePrompt(answersInput) {
 9. catchphrases 恰好 3 句，每句不超过 22 个汉字，要有自己的语气。
 10. habit：一个每天都能做的小习惯，timeHint 从 ["morning","midday","afternoon","dusk","evening","night"] 中选。
 11. intention：一个很小的、可以慢慢做的计划，steps 恰好 3 个，每个包含 text 和 line；不要宏大，不要鸡汤。
+12. assistant：它作为陪伴助手的职责。duty 是它替你守着的事（不超过 30 个汉字）；offer 是它愿意怎么帮你（不超过 30 个汉字）；checkIn 是到点提醒你时的语气（不超过 40 个汉字）。不要像客服或待办软件。
 
 JSON 结构：
 {
@@ -580,6 +629,11 @@ JSON 结构：
       {"text": "第二步", "line": "做完第二步时它说的一句话"},
       {"text": "第三步", "line": "做完第三步时它说的一句话"}
     ]
+  },
+  "assistant": {
+    "duty": "它替你守着的是一件什么样的小事",
+    "offer": "它愿意怎么帮你",
+    "checkIn": "到点提醒你时，它自己的语气"
   }
 }`;
 }
@@ -603,9 +657,19 @@ export function extractJson(text) {
   }
 }
 
+export function normalizeUsage(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const prompt = Math.max(0, Number(raw.prompt_tokens ?? raw.input_tokens ?? 0) || 0);
+  const completion = Math.max(0, Number(raw.completion_tokens ?? raw.output_tokens ?? 0) || 0);
+  const total = Math.max(0, Number(raw.total_tokens ?? 0) || prompt + completion);
+  if (!prompt && !completion && !total) return null;
+  return { prompt, completion, total };
+}
+
 export async function generateStyle({ answers, callAI, variant = 0 }) {
   const normalizedAnswers = answersFromOptions(answers);
   if (typeof callAI === 'function') {
+    let usage = null;
     try {
       const response = await callAI({
         messages: [
@@ -620,6 +684,7 @@ export async function generateStyle({ answers, callAI, variant = 0 }) {
         temperature: 0.92,
         timeoutMs: 70000,
       });
+      usage = normalizeUsage(response?.usage);
       if (!response?.ok) {
         throw new Error(response?.error || '模型没有返回内容。');
       }
@@ -629,12 +694,14 @@ export async function generateStyle({ answers, callAI, variant = 0 }) {
         style: normalizeStyle({ ...raw, source: 'ai' }, normalizedAnswers),
         source: 'ai',
         error: null,
+        usage,
       };
     } catch (error) {
       return {
         style: inferStyleLocally(normalizedAnswers, variant),
         source: 'local',
         error: error?.message || 'AI 暂时没有接上。',
+        usage,
       };
     }
   }
@@ -642,5 +709,6 @@ export async function generateStyle({ answers, callAI, variant = 0 }) {
     style: inferStyleLocally(normalizedAnswers, variant),
     source: 'local',
     error: '没有可用的 AI 连接。',
+    usage: null,
   };
 }

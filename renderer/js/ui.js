@@ -227,7 +227,9 @@ function habitMarkup(habit) {
             ? '<span class="habit-source">你教的</span>'
             : habit.source === 'style'
               ? '<span class="habit-source is-style">和它的样子一起长出来</span>'
-              : ''
+              : habit.source === 'assist'
+                ? '<span class="habit-source is-assist">搭把手</span>'
+                : ''
         }${
           habit.source === 'user'
             ? `<button class="habit-remove" type="button" data-panel-action="remove-habit" data-id="${attr(
@@ -306,6 +308,7 @@ function settingsMarkup(
   style = null,
   petName = '阿念',
   flags = {},
+  aiUsage = null,
 ) {
   const providerNames = {
     deepseek: 'DeepSeek',
@@ -332,6 +335,20 @@ function settingsMarkup(
       ? `<button class="btn is-ghost" type="button" data-panel-action="edit-ai">修改</button>
          <button class="btn is-ghost" type="button" data-panel-action="redefine">重新定义</button>`
       : '<button class="btn is-primary" type="button" data-panel-action="redefine">配置 AI 并重新定义</button>';
+  const usage = aiUsage || {};
+  const todayTokens = Math.max(0, Number(usage.todayTokens) || 0);
+  const todayCalls = Math.max(0, Number(usage.todayCalls) || 0);
+  const totalTokens = Math.max(0, Number(usage.totalTokens) || 0);
+  const totalCalls = Math.max(0, Number(usage.totalCalls) || 0);
+  const usageMarkup = todayTokens
+    ? `<div class="ai-usage">
+        <span>今天吃了 <strong>${formatTokenCount(todayTokens)}</strong> 粒米 · ${todayCalls} 顿</span>
+        <span>${formatTokenCount(todayTokens)} tokens</span>
+      </div>
+      <div class="ai-usage-total">累计 ${formatTokenCount(totalTokens)} tokens · ${totalCalls} 顿</div>`
+    : `<div class="ai-usage is-empty">今天还没吃模型。${
+        totalTokens ? `累计 ${formatTokenCount(totalTokens)} tokens · ${totalCalls} 顿。` : '等它生成风格或做连接测试时，会在这里记一顿。'
+      }</div>`;
   const rows = [
     {
       key: 'sound',
@@ -369,6 +386,7 @@ function settingsMarkup(
         </div>
       </div>
       <div class="ai-settings-actions">${aiActions}</div>
+      ${usageMarkup}
       <p class="ai-settings-note">${
         simpleMode
           ? '简易版不需要 AI。想让它长成你的样子，随时从这里回到配置页。'
@@ -407,7 +425,7 @@ function settingsMarkup(
         )
         .join('')}
       <div class="settings-footer">
-        <span class="settings-version">${escapeHtml(petName)} · v1.2 · 住在桌角</span>
+        <span class="settings-version">${escapeHtml(petName)} · v1.3 · 住在桌角</span>
         <span class="settings-footer-actions">
           <button class="reset-button" type="button" data-panel-action="reset">让它重新开始</button>
           <button class="quit-button" type="button" data-panel-action="quit">退出阿念</button>
@@ -491,7 +509,7 @@ function habitsPanel(snapshot) {
                 ? '今天的小事都做完了。它现在可以心安理得地发呆。'
                 : `已经完成 ${done} 件。${shared ? '其中有你陪着的。' : '剩下的它自己记着。'}`
           }
-          <div class="habit-note">这些是它的习惯，不是你的待办。</div>
+          <div class="habit-note">这些是它的习惯，不是你的待办。带「搭把手」的，是它为了陪你而养的。</div>
         </div>
       </div>
 
@@ -520,10 +538,35 @@ function habitsPanel(snapshot) {
   `;
 }
 
+function formatTokenCount(value) {
+  return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
+}
+
+function routineMarkup(routine) {
+  const done = Boolean(routine.doneToday);
+  return `
+    <div class="routine-row ${done ? 'is-done' : ''}" data-routine-id="${attr(routine.id)}">
+      <span class="routine-time">${escapeHtml(routine.time || '')}</span>
+      <div class="routine-main">
+        <strong>${escapeHtml(routine.title || '')}</strong>
+        <span>${done ? '今天已经一起做过了' : '到点它会在桌面气泡里问你'}</span>
+      </div>
+      <button class="routine-done" type="button" data-panel-action="routine-done" data-id="${attr(
+        routine.id,
+      )}" ${done ? 'disabled' : ''}>${done ? '做过了' : '我做到了'}</button>
+      <button class="routine-remove" type="button" data-panel-action="routine-remove" data-id="${attr(
+        routine.id,
+      )}" title="不再让它记得">×</button>
+    </div>
+  `;
+}
+
 function notebookPanel(snapshot, aiInfo = null) {
   const relation = snapshot.relationship || {};
   const stats = snapshot.stats || {};
   const simpleMode = Boolean(snapshot.flags?.simpleMode);
+  const assistant = snapshot.assistant || snapshot.style?.assistant || {};
+  const routines = Array.isArray(snapshot.userRoutines) ? snapshot.userRoutines : [];
   return `
     <div class="tab-panel ${snapshot._tab === 'notebook' ? 'is-active' : ''}" data-panel-tab="notebook">
       ${
@@ -565,6 +608,34 @@ function notebookPanel(snapshot, aiInfo = null) {
           .join('')}</div>
       </div>
 
+      <div class="section assistant-section">
+        <div class="section-head">
+          <h3 class="section-title">让它搭把手</h3>
+          <span class="section-meta">桌面气泡提醒，不发系统通知</span>
+        </div>
+        <div class="assistant-duty-card">
+          <span class="assistant-duty-label">它的助手职责</span>
+          <p>${escapeHtml(assistant.duty || '守着你把答应自己的小事慢慢做完。')}</p>
+          <span class="assistant-duty-offer">${escapeHtml(assistant.offer || '不催你，我就在旁边。')}</span>
+        </div>
+        <div class="routine-list">
+          ${routines.length ? routines.map(routineMarkup).join('') : '<p class="routine-empty">你还没有让它搭把手。写下一件想坚持的小事，它会给自己也养一个陪你做的小习惯。</p>'}
+        </div>
+        <div class="routine-add-wrap">
+          <button class="routine-add-trigger" type="button" data-panel-action="toggle-routine-form">＋ 让它帮你记得一件事</button>
+          <form class="routine-form" data-routine-form hidden>
+            <div class="routine-form-row">
+              <input class="routine-input" name="title" type="text" maxlength="20" placeholder="比如：起来走两步" aria-label="想坚持的小事" required />
+              <input class="routine-time-input" name="time" type="time" value="15:00" aria-label="提醒时间" required />
+            </div>
+            <div class="routine-form-actions">
+              <span class="routine-form-hint">它会把这件事写进自己的陪伴习惯。到点只在你桌面上问一句。</span>
+              <button class="btn is-primary" type="submit">记下来</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="section">
         <div class="section-head">
           <h3 class="section-title">关于你，它记得</h3>
@@ -601,6 +672,7 @@ function notebookPanel(snapshot, aiInfo = null) {
           snapshot.style,
           snapshot.petName,
           snapshot.flags,
+          snapshot.aiUsage,
         )}
       </div>
     </div>
@@ -829,6 +901,17 @@ export class UI {
         }
         return;
       }
+      const toggleRoutineForm = event.target.closest('[data-panel-action="toggle-routine-form"]');
+      if (toggleRoutineForm) {
+        const form = this.overlayRoot.querySelector('[data-routine-form]');
+        if (form) {
+          form.hidden = !form.hidden;
+          if (!form.hidden) {
+            window.setTimeout(() => form.querySelector('input[name="title"]')?.focus(), 60);
+          }
+        }
+        return;
+      }
       const actionButton = event.target.closest('[data-panel-action]');
       if (!actionButton) return;
       const action = actionButton.dataset.panelAction;
@@ -880,6 +963,18 @@ export class UI {
           return;
         }
         this.emit({ type: 'panel-add-habit', title, time });
+        return;
+      }
+      const routineForm = event.target.closest('[data-routine-form]');
+      if (routineForm) {
+        event.preventDefault();
+        const title = routineForm.querySelector('input[name="title"]')?.value.trim();
+        const time = routineForm.querySelector('input[name="time"]')?.value;
+        if (!title) {
+          this.showPanelToast('写一件你最近想坚持的小事。');
+          return;
+        }
+        this.emit({ type: 'panel-add-routine', title, time });
       }
     });
 

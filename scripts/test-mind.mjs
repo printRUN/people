@@ -5,6 +5,7 @@ import {
   generateStyle,
   inferStyleLocally,
   normalizeStyle,
+  normalizeUsage,
 } from '../renderer/js/style-lab.js';
 
 const t0 = new Date('2026-12-04T10:00:00+08:00');
@@ -92,6 +93,8 @@ assert.match(localStyle.name, /[\u4e00-\u9fa5A-Za-z]/);
 assert.ok(localStyle.palette.accent.startsWith('#'));
 assert.ok(localStyle.habit.title.length > 2);
 assert.ok(localStyle.intention.steps.length >= 2);
+assert.ok(localStyle.assistant.duty.length > 2);
+assert.match(prompt, /assistant/);
 const corrected = normalizeStyle({ ...localStyle, species: 'deer', voice: 'playful' }, answers);
 assert.equal(corrected.species, 'cat');
 assert.equal(corrected.voice, 'gentle');
@@ -102,6 +105,19 @@ const fallback = await generateStyle({
 });
 assert.equal(fallback.source, 'local');
 assert.equal(fallback.style.species, 'cat');
+assert.equal(normalizeUsage({ prompt_tokens: 12, completion_tokens: 8 }).total, 20);
+
+const success = await generateStyle({
+  answers,
+  callAI: async () => ({
+    ok: true,
+    text: JSON.stringify(localStyle),
+    usage: { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 },
+  }),
+});
+assert.equal(success.source, 'ai');
+assert.equal(success.usage.total, 200);
+assert.ok(success.style.assistant.duty);
 
 // Applying a style seeds its little habit and its own small intention.
 const styleState = createInitialState(t0);
@@ -116,5 +132,54 @@ assert.ok(styled.intentions.some((intention) => intention.key === 'style-intent'
 assert.ok(styled.style.catchphrases.length > 0);
 const identity = styledMind.handleUserInput('你是谁？', t0);
 assert.ok(identity.speak.includes(fallback.style.name));
+
+// User routines become a linked companion habit; either side completing marks
+// both, and it stays a local bubble reminder rather than an OS notification.
+const routine = styledMind.addUserRoutine({ title: '起来走两步', time: '15:00' }, t0);
+assert.equal(routine.ok, true);
+assert.equal(routine.habit.source, 'assist');
+assert.equal(routine.habit.linkedRoutineId, routine.routine.id);
+assert.ok(routine.habit.invite);
+assert.match(routine.habit.inviteLine, /起来走两步/);
+const completedRoutine = styledMind.completeUserRoutine(routine.routine.id, t0);
+assert.equal(completedRoutine.ok, true);
+const routineSnapshot = styledMind.getSnapshot(t0);
+assert.equal(routineSnapshot.userRoutines[0].doneToday, true);
+const linkedLog = styled.habitLog[dateKey(t0)][routine.habit.id];
+assert.equal(linkedLog.status, 'shared');
+
+// Token accounting is visible to the user and keeps a daily + lifetime ledger.
+const usage = styledMind.recordAIUsage(
+  { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 },
+  'style',
+  t0,
+);
+assert.equal(usage.todayTokens, 200);
+assert.equal(usage.todayCalls, 1);
+assert.equal(styledMind.getSnapshot(t0).aiUsage.totalTokens, 200);
+
+// At the linked time, the pet emits a bubble reminder through the normal habit
+// event path. No OS notification or model call is involved.
+const reminderState = createInitialState(t0);
+reminderState.flags.onboarded = true;
+reminderState.lastSeenAt = t0.toISOString();
+const reminderMind = new Mind(reminderState, t0);
+reminderMind.applyStyle(fallback.style, { fresh: true, now: t0 });
+const reminder = reminderMind.addUserRoutine({ title: '喝一杯水', time: '10:00' }, t0);
+const reminderEvents = [];
+reminderMind.onEvent((event) => reminderEvents.push(event));
+const reminderDay = dateKey(t0);
+for (const habit of reminderMind.getStateForTest().habits) {
+  if (habit.id === reminder.habit.id) continue;
+  reminderMind.getStateForTest().habitLog[reminderDay] =
+    reminderMind.getStateForTest().habitLog[reminderDay] || {};
+  reminderMind.getStateForTest().habitLog[reminderDay][habit.id] = { status: 'done' };
+}
+await reminderMind._maybeHabit(new Date(t0.getTime() + 60 * 1000), { allowSpeech: true });
+assert.ok(
+  reminderEvents.some(
+    (event) => event.type === 'habit' && event.habit?.id === reminder.habit.id,
+  ),
+);
 
 console.log('mind tests passed');

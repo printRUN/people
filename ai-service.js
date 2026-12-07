@@ -315,6 +315,7 @@ async function testConnection(config) {
   return {
     ok: true,
     reply: cleanText(result.text, 80),
+    usage: result.usage,
   };
 }
 
@@ -341,9 +342,9 @@ async function configure(payload = {}) {
     };
 
     // Only persist a configuration that the endpoint actually accepted.
-    await testConnection(draft);
+    const probe = await testConnection(draft);
     writeConfigFile(draft);
-    return { ok: true, config: getPublicConfig() };
+    return { ok: true, config: getPublicConfig(), usage: probe.usage };
   } catch (error) {
     if (error instanceof AIServiceError) {
       return {
@@ -369,7 +370,7 @@ async function testSaved() {
   }
   try {
     const result = await testConnection(config);
-    return { ok: true, reply: result.reply, config: getPublicConfig() };
+    return { ok: true, reply: result.reply, config: getPublicConfig(), usage: result.usage };
   } catch (error) {
     return {
       ok: false,
