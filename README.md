@@ -29,6 +29,7 @@
 - 会先自动检查环境变量：如果检测到 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`MOONSHOT_API_KEY`、`SILICONFLOW_API_KEY` 或通用的 `AI_API_KEY`，会直接列出这些可用配置，让你选择用哪一家。
 - 同时支持项目根目录、应用目录或用户数据目录下的 `.env` 文件；`.env.example` 里有完整字段名。进程环境变量优先于 `.env`。
 - 选好一家后，Key 不需要显示在页面上；主进程会直接读取环境变量并做连接测试。没有检测到任何环境变量时，就按原来的方式手动填写 API Key。
+- 切换提供方、环境变量或模型时只更新对应字段，不重绘整个设置页；已经输入的 Key、Base URL 和模型名会留在原处。切换提供方时会换成那家的默认地址和模型，但不会清空你刚输入的 Key。
 - 模型可以点常用模型（如 `deepseek-chat`、`deepseek-reasoner`、`gpt-4o-mini`、`gpt-4o`、`moonshot-v1-8k`、`Qwen/Qwen2.5-7B-Instruct`），也可以自己填模型名。
 - 保存前会发送一条极短的连接测试。测试不通过就不会保存。
 - API Key 保存后只由主进程读取，通过 **Windows 系统加密（DPAPI / safeStorage）** 保存在本机；不会写进人格存档，也不会发到你配置的接口之外的任何地方。

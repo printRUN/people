@@ -449,7 +449,7 @@ function settingsMarkup(
         </span>
       </div>
       <div class="settings-footer">
-        <span class="settings-version">${escapeHtml(petName)} · v1.5 · 住在桌角</span>
+        <span class="settings-version">${escapeHtml(petName)} · v1.5.1 · 住在桌角</span>
         <span class="settings-footer-actions">
           <button class="reset-button" type="button" data-panel-action="reset">让它重新开始</button>
           <button class="quit-button" type="button" data-panel-action="quit">退出阿念</button>

@@ -246,6 +246,76 @@ export class SetupWizard {
     return providerOf(this.providerId).models || [];
   }
 
+  _renderModelChoices() {
+    const wrap = this.container.querySelector('[data-model-choices]');
+    const input = this.container.querySelector('[name="model"]');
+    if (!wrap) return;
+    const models = [...new Set([this.aiDraft.model, ...this.modelsForProvider()].filter(Boolean))];
+    if (!models.length) {
+      wrap.hidden = true;
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.hidden = false;
+    wrap.innerHTML = `${models
+      .map(
+        (model) => `<button type="button" class="model-chip ${
+          this.aiDraft.model === model ? 'is-selected' : ''
+        }" data-action="model" data-model="${esc(model)}" aria-pressed="${
+          this.aiDraft.model === model
+        }">${esc(model)}</button>`,
+      )
+      .join('')}<button type="button" class="model-chip is-custom" data-action="custom-model">其他</button>`;
+    if (input) input.value = this.aiDraft.model;
+  }
+
+  _syncAIForm({ updateValues = true } = {}) {
+    const form = this.container.querySelector('[data-ai-form]');
+    if (!form) {
+      this.render();
+      return;
+    }
+    const env = this.currentEnvProfile();
+    if (updateValues) {
+      const baseInput = form.querySelector('[name="baseUrl"]');
+      const modelInput = form.querySelector('[name="model"]');
+      if (baseInput) baseInput.value = this.aiDraft.baseUrl;
+      if (modelInput) modelInput.value = this.aiDraft.model;
+    }
+    this.container.querySelectorAll('.provider-chip').forEach((button) => {
+      const selected = button.dataset.provider === this.providerId;
+      button.classList.toggle('is-selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    this.container.querySelectorAll('.env-chip').forEach((button) => {
+      if (button.dataset.action === 'manual-key') {
+        const selected = !env;
+        button.classList.toggle('is-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+        return;
+      }
+      const selected = button.dataset.env === this.envId;
+      button.classList.toggle('is-selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    const manual = this.container.querySelector('[data-manual-key]');
+    const envNote = this.container.querySelector('[data-env-key-note]');
+    if (manual) manual.hidden = Boolean(env);
+    if (envNote) {
+      envNote.hidden = !env;
+      const envVar = envNote.querySelector('[data-env-var]');
+      const envHint = envNote.querySelector('[data-env-hint]');
+      if (envVar) envVar.textContent = env?.envVar || '';
+      if (envHint) envHint.textContent = env?.keyHint || '';
+    }
+    const keyInput = form.querySelector('[name="apiKey"]');
+    if (keyInput) keyInput.type = this.showKey ? 'text' : 'password';
+    const toggle = form.querySelector('[data-action="toggle-key"]');
+    if (toggle) toggle.textContent = this.showKey ? '隐藏' : '显示';
+    this._renderModelChoices();
+    this.container.querySelector('.setup-footer .setup-error')?.remove();
+  }
+
   renderAI() {
     const existingKey = Boolean(this.config?.hasKey);
     const keyHint = this.config?.keyHint || '';
@@ -283,31 +353,34 @@ export class SetupWizard {
         }">${esc(model)}</button>`,
       )
       .join('');
-    const keyField = selectedEnv
-      ? `<div class="env-key-note">
+    const keyField = `
+      <div class="ai-key-area">
+        <div class="env-key-note" data-env-key-note ${selectedEnv ? '' : 'hidden'}>
           <span class="security-dot"></span>
-          <span>使用环境变量 <code>${esc(selectedEnv.envVar)}</code> · ${esc(
-            selectedEnv.keyHint || 'Key 已检测到',
-          )}，不会在页面里显示完整 Key。</span>
+          <span>使用环境变量 <code data-env-var>${esc(selectedEnv?.envVar || '')}</code> · <span data-env-hint>${esc(
+            selectedEnv?.keyHint || '',
+          )}</span>，不会在页面里显示完整 Key。</span>
           <button class="setup-text-button" type="button" data-action="manual-key">改用手动 Key</button>
-        </div>`
-      : `<label class="setup-field">
-            <span class="setup-label">API Key</span>
-            <span class="key-wrap">
-              <input class="setup-input key-input" name="apiKey" type="${this.showKey ? 'text' : 'password'}"
-                autocomplete="new-password" spellcheck="false"
-                placeholder="${existingKey ? `已保存 ${esc(keyHint)}，留空则不修改` : 'sk-…'}"
-                value="${esc(this.aiDraft.apiKey)}" />
-              <button class="key-toggle" type="button" data-action="toggle-key">${
-                this.showKey ? '隐藏' : '显示'
-              }</button>
-            </span>
-            <span class="setup-help">${
-              existingKey
-                ? '这台电脑上已经存过一个 Key。留空会继续使用它。'
-                : '只通过主进程发送给你的模型服务，不会写进人格存档。'
-            }</span>
-          </label>`;
+        </div>
+        <label class="setup-field" data-manual-key ${selectedEnv ? 'hidden' : ''}>
+          <span class="setup-label">API Key</span>
+          <span class="key-wrap">
+            <input class="setup-input key-input" name="apiKey" type="${this.showKey ? 'text' : 'password'}"
+              autocomplete="new-password" spellcheck="false"
+              placeholder="${existingKey ? `已保存 ${esc(keyHint)}，留空则不修改` : 'sk-…'}"
+              value="${esc(this.aiDraft.apiKey)}" />
+            <button class="key-toggle" type="button" data-action="toggle-key">${
+              this.showKey ? '隐藏' : '显示'
+            }</button>
+          </span>
+          <span class="setup-help">${
+            existingKey
+              ? '这台电脑上已经存过一个 Key。留空会继续使用它。'
+              : '只通过主进程发送给你的模型服务，不会写进人格存档。'
+          }</span>
+        </label>
+      </div>`;
+
     const body = `
       <div class="setup-body">
         ${
@@ -359,13 +432,9 @@ export class SetupWizard {
           </label>
           <div class="setup-field">
             <span class="setup-label">模型</span>
-            ${
-              models.length
-                ? `<div class="model-choices">${modelChoices}
-                    <button type="button" class="model-chip is-custom" data-action="custom-model">其他</button>
-                  </div>`
-                : ''
-            }
+            <div class="model-choices" data-model-choices ${models.length ? '' : 'hidden'}>${modelChoices}
+              <button type="button" class="model-chip is-custom" data-action="custom-model">其他</button>
+            </div>
             <input class="setup-input" name="model" type="text" autocomplete="off" spellcheck="false"
               placeholder="deepseek-chat" value="${esc(this.aiDraft.model)}" />
             <span class="setup-help">可以点常用模型，也可以直接填模型名。</span>
@@ -661,13 +730,12 @@ export class SetupWizard {
       this.providerId = target.dataset.provider;
       const provider = providerOf(this.providerId);
       this.aiDraft.providerId = this.providerId;
-      this.aiDraft.apiKey = '';
       if (provider.id !== 'custom') {
         this.aiDraft.baseUrl = provider.baseUrl;
         this.aiDraft.model = provider.model;
       }
       this.aiError = '';
-      this.render();
+      this._syncAIForm();
       return;
     }
     if (action === 'env') {
@@ -680,9 +748,8 @@ export class SetupWizard {
       this.aiDraft.providerId = profile.providerId;
       this.aiDraft.baseUrl = profile.baseUrl;
       this.aiDraft.model = profile.model;
-      this.aiDraft.apiKey = '';
       this.aiError = '';
-      this.render();
+      this._syncAIForm();
       return;
     }
     if (action === 'manual-key') {
@@ -690,10 +757,10 @@ export class SetupWizard {
       this.captureAIDraft();
       this.envId = null;
       this.aiError = '';
-      this.render();
+      this._syncAIForm();
       window.setTimeout(() => {
         this.container.querySelector('[name="apiKey"]')?.focus();
-      }, 80);
+      }, 50);
       return;
     }
     if (action === 'model') {
@@ -701,7 +768,7 @@ export class SetupWizard {
       this.captureAIDraft();
       this.aiDraft.model = target.dataset.model || '';
       this.aiError = '';
-      this.render();
+      this._syncAIForm();
       return;
     }
     if (action === 'custom-model') {
@@ -713,7 +780,7 @@ export class SetupWizard {
       event.preventDefault();
       this.captureAIDraft();
       this.showKey = !this.showKey;
-      this.render();
+      this._syncAIForm({ updateValues: false });
       return;
     }
     if (action === 'choice') {
@@ -790,11 +857,10 @@ export class SetupWizard {
     const target = event.target;
     if (target.matches('.setup-input')) {
       this.captureAIDraft();
-      if (['baseUrl', 'model'].includes(target.name) && this.providerId !== 'custom') {
+      if (this.aiError) this._clearAIError();
+      if (target.name === 'baseUrl' && this.providerId !== 'custom') {
         const preset = providerOf(this.providerId);
-        const baseMismatch = target.name === 'baseUrl' && this.aiDraft.baseUrl !== preset.baseUrl;
-        const modelMismatch = target.name === 'model' && this.aiDraft.model !== preset.model;
-        if (baseMismatch || modelMismatch) {
+        if (this.aiDraft.baseUrl !== preset.baseUrl) {
           this.providerId = 'custom';
           this.aiDraft.providerId = 'custom';
           this.container.querySelectorAll('.provider-chip').forEach((button) => {
@@ -803,6 +869,13 @@ export class SetupWizard {
             button.setAttribute('aria-pressed', String(selected));
           });
         }
+      }
+      if (target.name === 'model') {
+        this.container.querySelectorAll('.model-chip[data-model]').forEach((button) => {
+          const selected = button.dataset.model === this.aiDraft.model;
+          button.classList.toggle('is-selected', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        });
       }
     }
     if (target.id === 'style-sentence') {
@@ -836,6 +909,43 @@ export class SetupWizard {
     };
   }
 
+  _showAIError(message) {
+    this.aiError = String(message || '连接失败。');
+    const footer = this.container.querySelector('.setup-footer');
+    if (!footer) {
+      this.render();
+      return;
+    }
+    let box = footer.querySelector('.setup-error');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'setup-error setup-error-inline';
+      box.setAttribute('role', 'alert');
+      const primary = footer.querySelector('.setup-primary');
+      if (primary) primary.before(box);
+      else footer.prepend(box);
+    }
+    box.innerHTML = `<strong>没有连上</strong>${esc(this.aiError)}`;
+  }
+
+  _clearAIError() {
+    this.aiError = '';
+    this.container.querySelector('.setup-footer .setup-error')?.remove();
+  }
+
+  _setAIBusy(busy) {
+    this.busy = Boolean(busy);
+    const primary = this.container.querySelector('.setup-footer .setup-primary');
+    if (primary) {
+      primary.disabled = this.busy;
+      primary.innerHTML = this.busy
+        ? '<span class="setup-spinner"></span>正在验证连接…'
+        : '连接并继续';
+    }
+    const simple = this.container.querySelector('.setup-footer .setup-simple-link');
+    if (simple) simple.hidden = this.busy;
+  }
+
   async onSubmit(event) {
     const form = event.target.closest('[data-ai-form]');
     if (!form) return;
@@ -843,18 +953,15 @@ export class SetupWizard {
     if (this.busy) return;
     this.captureAIDraft();
     if (!this.aiDraft.baseUrl || !this.aiDraft.model) {
-      this.aiError = 'Base URL 和模型名都要填。';
-      this.render();
+      this._showAIError('Base URL 和模型名都要填。');
       return;
     }
     if (!this.aiDraft.apiKey && !this.config?.hasKey && !this.envId) {
-      this.aiError = '请填写 API Key，或者选择一个检测到的环境变量。';
-      this.render();
+      this._showAIError('请填写 API Key，或者选择一个检测到的环境变量。');
       return;
     }
-    this.busy = true;
-    this.aiError = '';
-    this.render();
+    this._clearAIError();
+    this._setAIBusy(true);
     try {
       const result = await this.api.configureAI({
         providerId: this.providerId,
@@ -865,9 +972,8 @@ export class SetupWizard {
       });
       if (this.destroyed) return;
       if (!result?.ok) {
-        this.aiError = result?.error || '连接失败。';
-        this.busy = false;
-        this.render();
+        this._setAIBusy(false);
+        this._showAIError(result?.error || '连接失败。');
         return;
       }
       this.config = result.config;
@@ -880,7 +986,7 @@ export class SetupWizard {
           : null;
       this.aiDraft.apiKey = '';
       this.aiError = '';
-      this.busy = false;
+      this._setAIBusy(false);
       this.onAIConfigured?.(result.config);
       if (result.usage) this.onTokenUsage?.({ usage: result.usage, kind: 'config-test' });
       if (this.mode === 'ai') {
@@ -894,9 +1000,8 @@ export class SetupWizard {
       this.step = 'quiz';
       this.render();
     } catch (error) {
-      this.aiError = error?.message || '连接失败。';
-      this.busy = false;
-      this.render();
+      this._setAIBusy(false);
+      this._showAIError(error?.message || '连接失败。');
     }
   }
 
