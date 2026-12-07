@@ -4,5 +4,7 @@ dist/
 out/
 shots/test-profile/
 *.log
+.env
+.env.local
 .DS_Store
 Thumbs.db

@@ -26,10 +26,27 @@
 ### 1. 配置 AI（完整版）
 
 - 支持 OpenAI 兼容的 `/chat/completions` 接口，例如 DeepSeek、OpenAI、Moonshot、硅基流动，或你自己填写的接口。
-- 需要填写 **Base URL、模型名和 API Key**。
+- 会先自动检查环境变量：如果检测到 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`MOONSHOT_API_KEY`、`SILICONFLOW_API_KEY` 或通用的 `AI_API_KEY`，会直接列出这些可用配置，让你选择用哪一家。
+- 同时支持项目根目录、应用目录或用户数据目录下的 `.env` 文件；`.env.example` 里有完整字段名。进程环境变量优先于 `.env`。
+- 选好一家后，Key 不需要显示在页面上；主进程会直接读取环境变量并做连接测试。没有检测到任何环境变量时，就按原来的方式手动填写 API Key。
+- 模型可以点常用模型（如 `deepseek-chat`、`deepseek-reasoner`、`gpt-4o-mini`、`gpt-4o`、`moonshot-v1-8k`、`Qwen/Qwen2.5-7B-Instruct`），也可以自己填模型名。
 - 保存前会发送一条极短的连接测试。测试不通过就不会保存。
 - API Key 保存后只由主进程读取，通过 **Windows 系统加密（DPAPI / safeStorage）** 保存在本机；不会写进人格存档，也不会发到你配置的接口之外的任何地方。
+- 环境变量里的 Key 不会出现在渲染进程的公开配置里；重新保存后如果对应的环境变量还在，会继续优先读取环境变量。
 - 之后可以在「小本子 → AI 连接」里修改，或使用「重新定义」回到这个页面。
+
+例如在 PowerShell 里临时设置：
+
+```powershell
+$env:DEEPSEEK_API_KEY = "sk-..."
+# 可选：覆盖默认地址或模型
+$env:DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
+$env:DEEPSEEK_MODEL = "deepseek-chat"
+```
+
+或者复制 `.env.example` 为 `.env`，只填其中一家。`.env` 已加入 `.gitignore`，不要提交真实 Key。
+
+![检测到环境变量后选择提供方和模型](shots/setup-env.png)
 
 ### 2. 用一句话 + 五个选择描述你的审美
 
@@ -250,6 +267,7 @@ npm install
 - 简易版完全不联网：不需要 AI 配置，也不会发起模型请求。
 - 完整版只有在你主动配置 AI，或生成/重捏风格时，才会向你配置的模型接口发起请求。
 - 风格生成会发送：你写的一句话、五个选择，以及固定的设计指令。不会发送人格存档、聊天记录或“搭把手”的提醒内容。
+- 环境变量和 `.env` 只由主进程读取；前端只会得到提供方名称、环境变量名和 Key 末四位，不会拿到完整 Key。
 - 聊天、说话风格学习、习惯、意图、记忆、日记、你的小习惯和到点提醒全部在本机运行；提醒只在桌面气泡里出现，不调用模型。
 - 对话记录和说话风格只存在本地存档里，不会作为聊天内容发送给模型。
 - token 记账只使用接口返回的 usage，不会为了统计额外发请求。
@@ -270,7 +288,7 @@ npm install
 .runtime/                首次启动下载的 Electron（约 160 MB，不进入仓库）
 main.js                  Electron 主进程：透明置顶窗、托盘、拖拽、AI IPC
 preload.js               受限的 IPC 桥
-ai-service.js            OpenAI 兼容调用、连接测试、API Key 加密存储
+ai-service.js            OpenAI 兼容调用、连接测试、环境变量识别、API Key 加密存储
 renderer/
   index.html
   styles/
@@ -339,6 +357,7 @@ npx electron-packager . 阿念 --platform=win32 --arch=x64 --out=dist --icon=ass
 
 - 目标平台是 Windows 10 / 11。
 - 需要用户准备一个支持 OpenAI Chat Completions 的接口；首次配置必须通过连接测试。
+- 环境变量和 `.env` 在配置页打开时读取；改了 `.env` 后重新打开配置页或重启阿念即可看到。没有检测到配置时必须手动填写 Key。
 - 风格模型的质量会影响名字、配色、习惯和开场白的质感；失败时会回退到本地风格。
 - 当前视觉系统支持四种外形、五种配饰和四种栖身装饰；AI 的输出会被约束在这个可绘制的范围内。
 - 大小支持 80% / 100% / 120% / 140%，会同时缩放窗口、气泡和点击区域；太大的窗口仍会受屏幕边缘限制。

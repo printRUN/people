@@ -9,6 +9,54 @@ const MAX_MESSAGES = 24;
 const MAX_TOTAL_CHARS = 24000;
 const MAX_MESSAGE_CHARS = 12000;
 
+const ENV_PROVIDERS = [
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    keyVars: ['DEEPSEEK_API_KEY'],
+    baseUrl: 'https://api.deepseek.com/v1',
+    baseVars: ['DEEPSEEK_BASE_URL', 'DEEPSEEK_API_BASE'],
+    model: 'deepseek-chat',
+    modelVars: ['DEEPSEEK_MODEL'],
+    models: ['deepseek-chat', 'deepseek-reasoner'],
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    keyVars: ['OPENAI_API_KEY'],
+    baseUrl: 'https://api.openai.com/v1',
+    baseVars: ['OPENAI_BASE_URL', 'OPENAI_API_BASE'],
+    model: 'gpt-4o-mini',
+    modelVars: ['OPENAI_MODEL'],
+    models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
+  },
+  {
+    id: 'moonshot',
+    name: 'Moonshot',
+    keyVars: ['MOONSHOT_API_KEY', 'KIMI_API_KEY'],
+    baseUrl: 'https://api.moonshot.cn/v1',
+    baseVars: ['MOONSHOT_BASE_URL'],
+    model: 'moonshot-v1-8k',
+    modelVars: ['MOONSHOT_MODEL'],
+    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k', 'kimi-latest'],
+  },
+  {
+    id: 'siliconflow',
+    name: '硅基流动',
+    keyVars: ['SILICONFLOW_API_KEY', 'SILICON_FLOW_API_KEY'],
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    baseVars: ['SILICONFLOW_BASE_URL'],
+    model: 'Qwen/Qwen2.5-7B-Instruct',
+    modelVars: ['SILICONFLOW_MODEL'],
+    models: [
+      'Qwen/Qwen2.5-7B-Instruct',
+      'Qwen/Qwen2.5-72B-Instruct',
+      'deepseek-ai/DeepSeek-V3',
+      'THUDM/GLM-4-9B-0414',
+    ],
+  },
+];
+
 class AIServiceError extends Error {
   constructor(message, code = 'unknown', details = '') {
     super(message);
@@ -52,6 +100,122 @@ function completionEndpoint(baseUrl) {
 
 function cleanText(value, max = 120) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function firstEnvironmentValue(env, names) {
+  for (const name of names) {
+    const value = String(env[name] || '').trim();
+    if (value) return value;
+  }
+  return '';
+}
+
+function parseEnvText(text) {
+  const values = {};
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    if (!match) continue;
+    let value = match[2].trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    } else {
+      value = value.replace(/\s+#.*$/, '').trim();
+    }
+    values[match[1]] = value;
+  }
+  return values;
+}
+
+function getEnvironment() {
+  const values = {};
+  const envFiles = [];
+  try {
+    envFiles.push(path.join(process.cwd(), '.env'));
+  } catch {
+    // ignore
+  }
+  try {
+    envFiles.push(path.join(app.getAppPath(), '.env'));
+  } catch {
+    // ignore
+  }
+  try {
+    envFiles.push(path.join(app.getPath('userData'), '.env'));
+  } catch {
+    // ignore
+  }
+  for (const file of new Set(envFiles)) {
+    try {
+      Object.assign(values, parseEnvText(fs.readFileSync(file, 'utf8')));
+    } catch {
+      // A missing or unreadable .env is normal.
+    }
+  }
+  return { ...values, ...process.env };
+}
+
+function detectEnvProfiles({ includeKey = false } = {}) {
+  const env = getEnvironment();
+  const profiles = [];
+  for (const provider of ENV_PROVIDERS) {
+    const keyVar = provider.keyVars.find((name) => String(env[name] || '').trim());
+    if (!keyVar) continue;
+    const apiKey = String(env[keyVar] || '').trim();
+    const baseUrl = firstEnvironmentValue(env, provider.baseVars) || provider.baseUrl;
+    const model = firstEnvironmentValue(env, provider.modelVars) || provider.model;
+    const models = [...new Set([model, ...provider.models].filter(Boolean))];
+    profiles.push({
+      id: `env-${provider.id}`,
+      providerId: provider.id,
+      name: provider.name,
+      envVar: keyVar,
+      keyHint: `••••••${apiKey.slice(-4)}`,
+      baseUrl,
+      model,
+      models,
+      ...(includeKey ? { apiKey } : {}),
+    });
+  }
+
+  const genericKey = firstEnvironmentValue(env, [
+    'AI_API_KEY',
+    'ANIAN_API_KEY',
+    'OPENAI_COMPATIBLE_API_KEY',
+  ]);
+  const genericBase = firstEnvironmentValue(env, [
+    'AI_BASE_URL',
+    'ANIAN_BASE_URL',
+    'OPENAI_COMPATIBLE_BASE_URL',
+  ]);
+  if (genericKey && genericBase) {
+    const genericModel =
+      firstEnvironmentValue(env, ['AI_MODEL', 'ANIAN_MODEL', 'OPENAI_COMPATIBLE_MODEL']) ||
+      'gpt-4o-mini';
+    const genericVar = [
+      'AI_API_KEY',
+      'ANIAN_API_KEY',
+      'OPENAI_COMPATIBLE_API_KEY',
+    ].find((name) => String(env[name] || '').trim());
+    profiles.push({
+      id: 'env-custom',
+      providerId: 'custom',
+      name: '自定义接口',
+      envVar: genericVar,
+      keyHint: `••••••${genericKey.slice(-4)}`,
+      baseUrl: genericBase,
+      model: genericModel,
+      models: [genericModel],
+      ...(includeKey ? { apiKey: genericKey } : {}),
+    });
+  }
+  return profiles;
+}
+
+function publicEnvProfiles() {
+  return detectEnvProfiles().map(({ apiKey, ...profile }) => profile);
 }
 
 function readConfigFile() {
@@ -102,6 +266,8 @@ function decorateConfig(raw) {
     baseUrl: raw.baseUrl,
     model: raw.model,
     apiKey: storedKey || '',
+    source: raw.source === 'env' ? 'env' : 'manual',
+    envVar: raw.envVar || '',
     updatedAt: raw.updatedAt || null,
     encryption: raw.encryptedKey?.cipher === 'safeStorage' ? 'os' : 'fallback',
   };
@@ -112,6 +278,10 @@ function getStoredConfig() {
   if (!raw) return null;
   const config = decorateConfig(raw);
   if (!config.baseUrl || !config.model) return null;
+  if (config.source === 'env' && config.envVar) {
+    const liveKey = String(getEnvironment()[config.envVar] || '').trim();
+    if (liveKey) config.apiKey = liveKey;
+  }
   return config;
 }
 
@@ -126,7 +296,10 @@ function getPublicConfig() {
       hasKey: false,
       keyHint: '',
       encryption: null,
+      source: 'manual',
+      envVar: '',
       updatedAt: null,
+      envProfiles: publicEnvProfiles(),
     };
   }
   const hasKey = Boolean(config.apiKey);
@@ -138,7 +311,10 @@ function getPublicConfig() {
     hasKey,
     keyHint: hasKey ? `••••••${config.apiKey.slice(-4)}` : '',
     encryption: config.encryption,
+    source: config.source,
+    envVar: config.envVar,
     updatedAt: config.updatedAt,
+    envProfiles: publicEnvProfiles(),
   };
 }
 
@@ -151,6 +327,8 @@ function writeConfigFile(config) {
     providerId: config.providerId,
     baseUrl: config.baseUrl,
     model: config.model,
+    source: config.source === 'env' ? 'env' : 'manual',
+    envVar: config.envVar || '',
     encryptedKey: encryptKey(config.apiKey),
     updatedAt: new Date().toISOString(),
   };
@@ -321,24 +499,41 @@ async function testConnection(config) {
 
 async function configure(payload = {}) {
   try {
-    const baseUrl = normalizeBaseUrl(payload.baseUrl);
-    const model = cleanText(payload.model, 120);
+    const envProfiles = detectEnvProfiles({ includeKey: true });
+    const envProfile = payload.envId
+      ? envProfiles.find((profile) => profile.id === payload.envId)
+      : null;
+    if (payload.envId && !envProfile) {
+      throw new AIServiceError(
+        '这个环境变量现在读不到了。请重新选择，或手动填写 Key。',
+        'missing-env-key',
+      );
+    }
+    const baseUrl = normalizeBaseUrl(payload.baseUrl || envProfile?.baseUrl);
+    const model = cleanText(payload.model || envProfile?.model, 120);
     if (!model) throw new AIServiceError('模型名不能为空。', 'invalid-model');
-    const suppliedKey = String(payload.apiKey || '').trim();
+    const suppliedKey = envProfile
+      ? envProfile.apiKey
+      : String(payload.apiKey || '').trim();
     const existing = getStoredConfig();
     const apiKey = suppliedKey || existing?.apiKey || '';
     if (!apiKey) {
-      throw new AIServiceError('请填写 API Key。', 'missing-key');
+      throw new AIServiceError(
+        '请填写 API Key，或者选择一个检测到的环境变量。',
+        'missing-key',
+      );
     }
     if (apiKey.length > 4096) {
       throw new AIServiceError('API Key 太长了。', 'invalid-key');
     }
 
     const draft = {
-      providerId: payload.providerId || 'custom',
+      providerId: payload.providerId || envProfile?.providerId || 'custom',
       baseUrl,
       model,
       apiKey,
+      source: envProfile ? 'env' : 'manual',
+      envVar: envProfile?.envVar || '',
     };
 
     // Only persist a configuration that the endpoint actually accepted.

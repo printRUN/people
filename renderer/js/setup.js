@@ -18,26 +18,35 @@ const PROVIDERS = [
     name: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
+    models: ['deepseek-chat', 'deepseek-reasoner'],
   },
   {
     id: 'openai',
     name: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
   },
   {
     id: 'moonshot',
     name: 'Moonshot',
     baseUrl: 'https://api.moonshot.cn/v1',
     model: 'moonshot-v1-8k',
+    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k', 'kimi-latest'],
   },
   {
     id: 'siliconflow',
     name: '硅基流动',
     baseUrl: 'https://api.siliconflow.cn/v1',
     model: 'Qwen/Qwen2.5-7B-Instruct',
+    models: [
+      'Qwen/Qwen2.5-7B-Instruct',
+      'Qwen/Qwen2.5-72B-Instruct',
+      'deepseek-ai/DeepSeek-V3',
+      'THUDM/GLM-4-9B-0414',
+    ],
   },
-  { id: 'custom', name: '自定义接口', baseUrl: '', model: '' },
+  { id: 'custom', name: '自定义接口', baseUrl: '', model: '', models: [] },
 ];
 
 const GENERATING_LINES = [
@@ -116,6 +125,14 @@ export class SetupWizard {
     this.generatedStyle = existingStyle || null;
     this.generationNote = '';
     this.generatedUsage = null;
+    this.envProfiles = Array.isArray(this.config?.envProfiles)
+      ? this.config.envProfiles.filter((profile) => profile && profile.id)
+      : [];
+    this.envId = null;
+    const savedEnv = this.config?.source === 'env'
+      ? this.envProfiles.find((profile) => profile.envVar === this.config.envVar)
+      : null;
+    if (savedEnv) this.envId = savedEnv.id;
     this.providerId = this.config?.providerId || 'deepseek';
     this.aiDraft = {
       providerId: this.providerId,
@@ -123,6 +140,14 @@ export class SetupWizard {
       model: this.config?.model || providerOf(this.providerId).model,
       apiKey: '',
     };
+    if (!this.config?.configured && !this.envId && this.envProfiles.length) {
+      const detected = this.envProfiles[0];
+      this.envId = detected.id;
+      this.providerId = detected.providerId;
+      this.aiDraft.providerId = detected.providerId;
+      this.aiDraft.baseUrl = detected.baseUrl;
+      this.aiDraft.model = detected.model;
+    }
     this._statusTimer = null;
     this._statusIndex = 0;
     this._boundClick = (event) => this.onClick(event);
@@ -209,10 +234,24 @@ export class SetupWizard {
     `;
   }
 
+  currentEnvProfile() {
+    return this.envProfiles.find((profile) => profile.id === this.envId) || null;
+  }
+
+  modelsForProvider() {
+    const env = this.currentEnvProfile();
+    if (env && env.providerId === this.providerId) {
+      return [...new Set([env.model, ...(env.models || [])].filter(Boolean))];
+    }
+    return providerOf(this.providerId).models || [];
+  }
+
   renderAI() {
     const existingKey = Boolean(this.config?.hasKey);
     const keyHint = this.config?.keyHint || '';
     const isRedefine = this.mode === 'redefine';
+    const selectedEnv = this.currentEnvProfile();
+    const models = [...new Set([this.aiDraft.model, ...this.modelsForProvider()].filter(Boolean))];
     const providers = PROVIDERS.map(
       (provider) => `
       <button type="button" class="provider-chip ${
@@ -221,26 +260,38 @@ export class SetupWizard {
         this.providerId === provider.id
       }">${esc(provider.name)}</button>`,
     ).join('');
-    const body = `
-      <div class="setup-body">
-        ${
-          isRedefine
-            ? `<div class="setup-note is-redefine">
-                <span class="setup-note-icon">↺</span>
-                <p>重新定义会更新它的名字、样子和几件小事。${this.existingStyle ? '你们一起记得的事会保留。' : ''}</p>
-              </div>`
-            : ''
-        }
-        <div class="setup-note">
-          <span class="setup-note-icon">⌁</span>
-          <p>它需要一个会思考的大脑。用你自己的 OpenAI 兼容接口；密钥只留在这台电脑里。</p>
-        </div>
-        <form class="setup-form" id="ai-config-form" data-ai-form>
-          <div class="setup-field">
-            <div class="setup-label">模型提供方</div>
-            <div class="provider-grid">${providers}</div>
-          </div>
-          <label class="setup-field">
+    const envOptions = this.envProfiles
+      .map(
+        (profile) => `
+        <button type="button" class="env-chip ${
+          this.envId === profile.id ? 'is-selected' : ''
+        }" data-action="env" data-env="${esc(profile.id)}" aria-pressed="${
+          this.envId === profile.id
+        }">
+          <strong>${esc(profile.name)}</strong>
+          <span>${esc(profile.envVar)} · ${esc(profile.keyHint || '')}</span>
+        </button>`,
+      )
+      .join('');
+    const modelChoices = models
+      .map(
+        (model) => `
+        <button type="button" class="model-chip ${
+          this.aiDraft.model === model ? 'is-selected' : ''
+        }" data-action="model" data-model="${esc(model)}" aria-pressed="${
+          this.aiDraft.model === model
+        }">${esc(model)}</button>`,
+      )
+      .join('');
+    const keyField = selectedEnv
+      ? `<div class="env-key-note">
+          <span class="security-dot"></span>
+          <span>使用环境变量 <code>${esc(selectedEnv.envVar)}</code> · ${esc(
+            selectedEnv.keyHint || 'Key 已检测到',
+          )}，不会在页面里显示完整 Key。</span>
+          <button class="setup-text-button" type="button" data-action="manual-key">改用手动 Key</button>
+        </div>`
+      : `<label class="setup-field">
             <span class="setup-label">API Key</span>
             <span class="key-wrap">
               <input class="setup-input key-input" name="apiKey" type="${this.showKey ? 'text' : 'password'}"
@@ -256,18 +307,69 @@ export class SetupWizard {
                 ? '这台电脑上已经存过一个 Key。留空会继续使用它。'
                 : '只通过主进程发送给你的模型服务，不会写进人格存档。'
             }</span>
-          </label>
+          </label>`;
+    const body = `
+      <div class="setup-body">
+        ${
+          isRedefine
+            ? `<div class="setup-note is-redefine">
+                <span class="setup-note-icon">↺</span>
+                <p>重新定义会更新它的名字、样子和几件小事。${this.existingStyle ? '你们一起记得的事会保留。' : ''}</p>
+              </div>`
+            : ''
+        }
+        <div class="setup-note">
+          <span class="setup-note-icon">⌁</span>
+          <p>它需要一个会思考的大脑。用你自己的 OpenAI 兼容接口；密钥只留在这台电脑里。</p>
+        </div>
+        ${
+          this.envProfiles.length
+            ? `<div class="env-detect">
+                <div class="env-detect-head">
+                  <span>检测到环境变量</span>
+                  <span>${this.envProfiles.length} 个可用</span>
+                </div>
+                <div class="env-options">
+                  ${envOptions}
+                  <button type="button" class="env-chip is-manual ${
+                    selectedEnv ? '' : 'is-selected'
+                  }" data-action="manual-key" aria-pressed="${selectedEnv ? 'false' : 'true'}">
+                    <strong>手动填写</strong>
+                    <span>自己贴 Key</span>
+                  </button>
+                </div>
+                <p class="env-hint">选一家直接用它；Key 只由主进程读取。也可以选手动，或点下面的提供方改用手动配置。</p>
+              </div>`
+            : `<div class="env-empty-note">
+                <span class="security-dot"></span>
+                <span>没有检测到环境变量。直接手动填写 Key 就可以。</span>
+              </div>`
+        }
+        <form class="setup-form" id="ai-config-form" data-ai-form>
+          <div class="setup-field">
+            <div class="setup-label">模型提供方</div>
+            <div class="provider-grid">${providers}</div>
+          </div>
+          ${keyField}
           <label class="setup-field">
             <span class="setup-label">Base URL</span>
             <input class="setup-input" name="baseUrl" type="url" autocomplete="off" spellcheck="false"
               placeholder="https://api.deepseek.com/v1" value="${esc(this.aiDraft.baseUrl)}" />
             <span class="setup-help">需要是 OpenAI 兼容的地址，通常以 <code>/v1</code> 结尾。</span>
           </label>
-          <label class="setup-field">
-            <span class="setup-label">模型名</span>
+          <div class="setup-field">
+            <span class="setup-label">模型</span>
+            ${
+              models.length
+                ? `<div class="model-choices">${modelChoices}
+                    <button type="button" class="model-chip is-custom" data-action="custom-model">其他</button>
+                  </div>`
+                : ''
+            }
             <input class="setup-input" name="model" type="text" autocomplete="off" spellcheck="false"
               placeholder="deepseek-chat" value="${esc(this.aiDraft.model)}" />
-          </label>
+            <span class="setup-help">可以点常用模型，也可以直接填模型名。</span>
+          </div>
           <div class="setup-security">
             <span class="security-dot"></span>
             <span>Windows 系统加密保存 · 仅用于本机调用 · 不上传到别的地方</span>
@@ -555,15 +657,56 @@ export class SetupWizard {
     if (action === 'provider') {
       event.preventDefault();
       this.captureAIDraft();
+      this.envId = null;
       this.providerId = target.dataset.provider;
       const provider = providerOf(this.providerId);
       this.aiDraft.providerId = this.providerId;
+      this.aiDraft.apiKey = '';
       if (provider.id !== 'custom') {
         this.aiDraft.baseUrl = provider.baseUrl;
         this.aiDraft.model = provider.model;
       }
       this.aiError = '';
       this.render();
+      return;
+    }
+    if (action === 'env') {
+      event.preventDefault();
+      this.captureAIDraft();
+      const profile = this.envProfiles.find((item) => item.id === target.dataset.env);
+      if (!profile) return;
+      this.envId = profile.id;
+      this.providerId = profile.providerId;
+      this.aiDraft.providerId = profile.providerId;
+      this.aiDraft.baseUrl = profile.baseUrl;
+      this.aiDraft.model = profile.model;
+      this.aiDraft.apiKey = '';
+      this.aiError = '';
+      this.render();
+      return;
+    }
+    if (action === 'manual-key') {
+      event.preventDefault();
+      this.captureAIDraft();
+      this.envId = null;
+      this.aiError = '';
+      this.render();
+      window.setTimeout(() => {
+        this.container.querySelector('[name="apiKey"]')?.focus();
+      }, 80);
+      return;
+    }
+    if (action === 'model') {
+      event.preventDefault();
+      this.captureAIDraft();
+      this.aiDraft.model = target.dataset.model || '';
+      this.aiError = '';
+      this.render();
+      return;
+    }
+    if (action === 'custom-model') {
+      event.preventDefault();
+      this.container.querySelector('[name="model"]')?.focus();
       return;
     }
     if (action === 'toggle-key') {
@@ -704,8 +847,8 @@ export class SetupWizard {
       this.render();
       return;
     }
-    if (!this.aiDraft.apiKey && !this.config?.hasKey) {
-      this.aiError = '请填写 API Key。';
+    if (!this.aiDraft.apiKey && !this.config?.hasKey && !this.envId) {
+      this.aiError = '请填写 API Key，或者选择一个检测到的环境变量。';
       this.render();
       return;
     }
@@ -718,6 +861,7 @@ export class SetupWizard {
         baseUrl: this.aiDraft.baseUrl,
         model: this.aiDraft.model,
         apiKey: this.aiDraft.apiKey,
+        envId: this.envId || '',
       });
       if (this.destroyed) return;
       if (!result?.ok) {
@@ -727,6 +871,13 @@ export class SetupWizard {
         return;
       }
       this.config = result.config;
+      this.envProfiles = Array.isArray(result.config?.envProfiles)
+        ? result.config.envProfiles
+        : this.envProfiles;
+      this.envId =
+        result.config?.source === 'env'
+          ? this.envProfiles.find((profile) => profile.envVar === result.config.envVar)?.id || ''
+          : null;
       this.aiDraft.apiKey = '';
       this.aiError = '';
       this.busy = false;

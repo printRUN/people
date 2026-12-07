@@ -327,7 +327,9 @@ function settingsMarkup(
   const keyLabel = simpleMode
     ? '不需要 AI · 用的是写好的初始阿念'
     : aiConfigured
-      ? `${aiInfo.keyHint || 'Key 已保存'} · ${aiInfo.encryption === 'os' ? '系统加密' : '本地编码'}`
+      ? aiInfo.source === 'env'
+        ? `${aiInfo.envVar || '环境变量'} · ${aiInfo.keyHint || '已读取'}`
+        : `${aiInfo.keyHint || 'Key 已保存'} · ${aiInfo.encryption === 'os' ? '系统加密' : '本地编码'}`
       : '配置你自己的模型';
   const aiActions = simpleMode
     ? '<button class="btn is-primary" type="button" data-panel-action="redefine">配置 AI 并重新定义</button>'
@@ -447,7 +449,7 @@ function settingsMarkup(
         </span>
       </div>
       <div class="settings-footer">
-        <span class="settings-version">${escapeHtml(petName)} · v1.4 · 住在桌角</span>
+        <span class="settings-version">${escapeHtml(petName)} · v1.5 · 住在桌角</span>
         <span class="settings-footer-actions">
           <button class="reset-button" type="button" data-panel-action="reset">让它重新开始</button>
           <button class="quit-button" type="button" data-panel-action="quit">退出阿念</button>

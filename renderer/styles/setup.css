@@ -1104,3 +1104,158 @@
   font-family: Georgia, serif;
   font-size: 10px;
 }
+
+/* Environment detection and model choices */
+.env-detect {
+  margin-bottom: 10px;
+  padding: 9px;
+  border: 1px solid rgba(111, 125, 92, 0.18);
+  border-radius: 12px;
+  background: rgba(111, 125, 92, 0.06);
+}
+
+.env-detect-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: #6a7a57;
+  font-size: 9px;
+}
+
+.env-detect-head span:last-child {
+  color: var(--ink-faint);
+  font-size: 7px;
+}
+
+.env-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.env-chip {
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid rgba(101, 78, 55, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 252, 246, 0.54);
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.env-chip:hover {
+  background: rgba(255, 252, 246, 0.9);
+  border-color: rgba(111, 125, 92, 0.28);
+}
+
+.env-chip.is-selected {
+  border-color: rgba(111, 125, 92, 0.38);
+  background: rgba(111, 125, 92, 0.12);
+}
+
+.env-chip strong {
+  display: block;
+  overflow: hidden;
+  color: #546145;
+  font-size: 8.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env-chip span {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--ink-faint);
+  font-size: 6.8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env-chip.is-manual strong {
+  color: var(--ink-soft);
+}
+
+.env-hint {
+  margin: 6px 1px 0;
+  color: var(--ink-faint);
+  font-size: 7px;
+  line-height: 1.45;
+}
+
+.env-empty-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 7px 9px;
+  border: 1px dashed rgba(101, 78, 55, 0.13);
+  border-radius: 9px;
+  color: var(--ink-faint);
+  font-size: 8px;
+}
+
+.env-key-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 9px;
+  border: 1px solid rgba(111, 125, 92, 0.16);
+  border-radius: 9px;
+  background: rgba(111, 125, 92, 0.06);
+  color: #60704f;
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.env-key-note code {
+  font-family: "Consolas", monospace;
+  font-size: 7.5px;
+  color: #45553a;
+}
+
+.env-key-note .setup-text-button {
+  margin-left: auto;
+  font-size: 7.5px;
+}
+
+.model-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 1px 0 6px;
+}
+
+.model-chip {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 3px 6px;
+  border: 1px solid rgba(101, 78, 55, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.5);
+  color: var(--ink-soft);
+  font-size: 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-chip:hover {
+  border-color: rgba(111, 125, 92, 0.3);
+  background: rgba(111, 125, 92, 0.08);
+  color: #536345;
+}
+
+.model-chip.is-selected {
+  border-color: rgba(111, 125, 92, 0.36);
+  background: rgba(111, 125, 92, 0.13);
+  color: #4c5c3d;
+}
+
+.model-chip.is-custom {
+  border-style: dashed;
+  color: var(--ink-faint);
+}
