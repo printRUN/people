@@ -11,6 +11,7 @@ const {
   powerMonitor,
   globalShortcut,
   shell,
+  dialog,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -18,6 +19,37 @@ const aiService = require('./ai-service');
 
 const WINDOW_WIDTH = 380;
 const WINDOW_HEIGHT = 560;
+const STARTUP_LOG_FILE = path.join(process.env.APPDATA || __dirname, 'Anian', 'startup.log');
+
+function startupLog(message) {
+  try {
+    fs.mkdirSync(path.dirname(STARTUP_LOG_FILE), { recursive: true });
+    fs.appendFileSync(STARTUP_LOG_FILE, `[${new Date().toISOString()}] ${message}\n`, 'utf8');
+  } catch {
+    // Logging must never prevent the app from starting.
+  }
+}
+
+try {
+  fs.mkdirSync(path.dirname(STARTUP_LOG_FILE), { recursive: true });
+  fs.writeFileSync(STARTUP_LOG_FILE, '', 'utf8');
+} catch {
+  // Ignore an unwritable log location.
+}
+
+process.on('uncaughtException', (error) => {
+  startupLog(`uncaughtException: ${error?.stack || error}`);
+});
+process.on('unhandledRejection', (reason) => {
+  startupLog(`unhandledRejection: ${reason?.stack || reason}`);
+});
+
+startupLog(`launch argv=${JSON.stringify(process.argv)}`);
+startupLog(`execPath=${process.execPath}`);
+startupLog(`cwd=${process.cwd()}`);
+startupLog(
+  `electron=${process.versions.electron} chrome=${process.versions.chrome} runAsNode=${process.env.ELECTRON_RUN_AS_NODE || ''}`,
+);
 
 const argv = process.argv.slice(1);
 const shotIndex = argv.findIndex((value) => value.startsWith('--screenshot='));
@@ -158,15 +190,52 @@ function createWindow() {
     query.set('shot', shotMode);
     query.set('static', '1');
   }
+  startupLog(`loadFile=${path.join(__dirname, 'renderer', 'index.html')} search=${query.toString()}`);
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'), { search: query.toString() });
 
+  const readyFallback = setTimeout(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    startupLog('ready-to-show timeout; forcing window visible');
+    if (!mainWindow.isVisible()) mainWindow.showInactive();
+  }, 6000);
+
   mainWindow.once('ready-to-show', () => {
+    clearTimeout(readyFallback);
+    startupLog('ready-to-show');
     if (screenshotPath) {
       mainWindow.showInactive();
       return;
     }
     makeWindowClickThrough(true);
     mainWindow.showInactive();
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+    startupLog(`did-fail-load code=${code} description=${description} url=${url} main=${isMainFrame}`);
+    if (isMainFrame && !screenshotPath) {
+      try {
+        dialog.showErrorBox('阿念启动失败', `页面加载失败：${description} (${code})`);
+      } catch {
+        // Ignore dialog errors.
+      }
+    }
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    startupLog(`render-process-gone reason=${details?.reason} exitCode=${details?.exitCode}`);
+  });
+
+  mainWindow.webContents.on('preload-error', (_event, preloadPath, error) => {
+    startupLog(`preload-error path=${preloadPath} error=${error?.stack || error}`);
+  });
+
+  mainWindow.webContents.on('console-message', (...args) => {
+    const details = typeof args[1] === 'object' ? args[1] : null;
+    const level = details ? details.level : args[1];
+    const message = details ? details.message : args[2];
+    const numericLevel = Number(level);
+    const isProblem = Number.isFinite(numericLevel) ? numericLevel >= 2 : level === 'error';
+    if (isProblem) startupLog(`renderer console level=${level}: ${message}`);
   });
 
   mainWindow.on('moved', () => {
@@ -191,6 +260,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
+    startupLog('did-finish-load');
     if (!screenshotPath) return;
     setTimeout(async () => {
       try {
@@ -493,36 +563,55 @@ function registerIpc() {
 }
 
 if (!isDemo && !app.requestSingleInstanceLock()) {
+  startupLog('single-instance lock denied; another instance is already running');
   app.quit();
 } else {
   app.on('second-instance', () => {
+    startupLog('second-instance received; showing existing window');
     showMainWindow();
   });
 
-  app.whenReady().then(() => {
-    Menu.setApplicationMenu(null);
-    registerIpc();
-    createWindow();
-    createTray();
+  app.whenReady()
+    .then(() => {
+      startupLog('app ready');
+      try {
+        startupLog(`appPath=${app.getAppPath()}`);
+      } catch {
+        // Ignore an appPath lookup failure.
+      }
+      Menu.setApplicationMenu(null);
+      registerIpc();
+      createWindow();
+      startupLog('window created');
+      createTray();
+      startupLog('tray created');
 
-    if (!screenshotPath) {
-      globalShortcut.register('CommandOrControl+Alt+A', () => {
-        if (mainWindow?.isVisible()) hideMainWindow();
-        else showMainWindow();
+      if (!screenshotPath) {
+        globalShortcut.register('CommandOrControl+Alt+A', () => {
+          if (mainWindow?.isVisible()) hideMainWindow();
+          else showMainWindow();
+        });
+      }
+
+      powerMonitor.on('resume', () => {
+        mainWindow?.webContents.send('ui:command', { type: 'system-resume' });
       });
-    }
+      powerMonitor.on('unlock-screen', () => {
+        mainWindow?.webContents.send('ui:command', { type: 'system-resume' });
+      });
 
-    powerMonitor.on('resume', () => {
-      mainWindow?.webContents.send('ui:command', { type: 'system-resume' });
+      app.on('activate', () => {
+        showMainWindow();
+      });
+    })
+    .catch((error) => {
+      startupLog(`whenReady/createWindow failed: ${error?.stack || error}`);
+      try {
+        dialog.showErrorBox('阿念启动失败', String(error?.message || error));
+      } catch {
+        // Ignore a dialog failure; the startup log still has the details.
+      }
     });
-    powerMonitor.on('unlock-screen', () => {
-      mainWindow?.webContents.send('ui:command', { type: 'system-resume' });
-    });
-
-    app.on('activate', () => {
-      showMainWindow();
-    });
-  });
 
   app.on('before-quit', () => {
     isQuitting = true;
