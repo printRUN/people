@@ -85,6 +85,8 @@ let isQuitting = false;
 let dragSession = null;
 let alwaysOnTop = true;
 let setupMode = false;
+let overlayMode = false;
+let contextMenuOpen = false;
 let cursorWatchTimer = null;
 let clickThroughActive = null;
 let petName = '阿念';
@@ -347,11 +349,6 @@ function createWindow() {
       }
     }, 2400);
   });
-
-  // Window is deliberately not focusable by default on click-through areas.
-  mainWindow.webContents.on('context-menu', () => {
-    showPetMenu();
-  });
 }
 
 function makeWindowClickThrough(ignore) {
@@ -375,7 +372,7 @@ function startCursorWatch() {
   // always grab the character and click the pet controls.
   cursorWatchTimer = setInterval(() => {
     if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
-    if (setupMode || dragSession) return;
+    if (setupMode || overlayMode || contextMenuOpen || dragSession) return;
     const cursor = screen.getCursorScreenPoint();
     const bounds = mainWindow.getBounds();
     const inside =
@@ -545,7 +542,16 @@ function showPetMenu() {
       },
     },
   ]);
-  menu.popup({ window: mainWindow });
+  contextMenuOpen = true;
+  makeWindowClickThrough(false);
+  menu.popup({
+    window: mainWindow,
+    callback: () => {
+      contextMenuOpen = false;
+      if (!overlayMode && !setupMode) makeWindowClickThrough(true);
+      startupLog('pet menu closed');
+    },
+  });
 }
 
 function registerIpc() {
@@ -598,6 +604,10 @@ function registerIpc() {
   });
 
   ipcMain.on('window:ignore-mouse', (_event, ignore) => {
+    if (overlayMode || setupMode || contextMenuOpen) {
+      makeWindowClickThrough(false);
+      return;
+    }
     makeWindowClickThrough(Boolean(ignore));
   });
 
@@ -605,6 +615,14 @@ function registerIpc() {
     setupMode = Boolean(active);
     // While a full-window setup screen is open, every pixel must be clickable.
     makeWindowClickThrough(!setupMode);
+  });
+
+  ipcMain.on('window:overlay-mode', (_event, active) => {
+    overlayMode = Boolean(active);
+    // Menus and panels open while the cursor is outside the window. Keep the
+    // window interactive so the newly opened overlay can be clicked at once.
+    if (overlayMode) makeWindowClickThrough(false);
+    else makeWindowClickThrough(!setupMode);
   });
 
   ipcMain.on('pet:scale', (_event, value) => {

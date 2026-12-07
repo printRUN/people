@@ -21,6 +21,7 @@ const api = nativeApi || {
   isElectron: false,
   setIgnoreMouse: () => {},
   setSetupMode: () => {},
+  setOverlayMode: () => {},
   setPetScale: () => {},
   dragStart: () => {},
   dragMove: () => {},
@@ -138,6 +139,7 @@ class PetApp {
     this.bindMindEvents();
     this.bindGlobalEvents();
     this.bindCharacterDrag();
+    this.bindContextMenu();
 
     this.refreshSnapshot();
     this.applyBaseSettings();
@@ -506,6 +508,11 @@ class PetApp {
     }
     try {
       this.api.setPetScale?.(settings.petScale || 1);
+    } catch {
+      // ignore
+    }
+    try {
+      this.api.setOverlayMode?.(false);
     } catch {
       // ignore
     }
@@ -1149,6 +1156,20 @@ class PetApp {
     document.removeEventListener('pointercancel', this.onDragCancel);
   }
 
+  bindContextMenu() {
+    this.ui.host.addEventListener('contextmenu', (event) => {
+      if (this.setupActive || this.staticMode || this.ui.isOverlayOpen || this.onboardingActive) {
+        return;
+      }
+      const target = event.target;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      event.preventDefault();
+      // Native menu commands reopen the window. Keep this path pet-only so
+      // right-clicking a text field or a settings panel never summons it.
+      this.api.showContextMenu?.();
+    });
+  }
+
   afterDrag() {
     this.ui.setExpression('curious');
     window.setTimeout(() => {
@@ -1527,6 +1548,11 @@ class PetApp {
 
   onOverlayChange(event) {
     this.overlayOpen = Boolean(event.open);
+    try {
+      this.api.setOverlayMode?.(this.overlayOpen);
+    } catch {
+      // ignore
+    }
     if (!this.overlayOpen) {
       this.ui.chatBusy = false;
       this.chatBusy = false;
@@ -2063,6 +2089,11 @@ class PetApp {
     if (!command || !command.type) return;
     if (this.setupActive) {
       if (command.type === 'prepare-quit') this.flushSave();
+      return;
+    }
+    if ((command.type === 'chat' || command.type === 'mind') && this.ui.isOverlayOpen) {
+      this.closeOverlay();
+      window.setTimeout(() => this.handleCommand(command), 320);
       return;
     }
     if (command.type === 'chat') {
